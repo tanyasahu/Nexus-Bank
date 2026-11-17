@@ -592,7 +592,8 @@ GET  /products/summary          // dashboard widgets + Module 03 "Coming up" ite
     deposits: { fixedCount, recurringCount, principalInvestedPaise, interestEarnedPaise,
                 maturityValuePaise, averageRateBps, nextMaturityDate|null },
     comingUp: ComingUpItem[] }
-ComingUpItem = { kind: "SCHEDULED"|"EMI"|"CARD_BILL"|"RD_INSTALMENT", title, amountPaise, date, autoPay: boolean }
+ComingUpItem = { kind: "SCHEDULED"|"EMI"|"CARD_BILL"|"RD_INSTALMENT", title, amountPaise, date, autoPay: boolean,
+               cardId: string|null, loanId: string|null, depositId: string|null }   // deep-link target; null for SCHEDULED
      // window: date in [today, today + 30 days] (IST), sorted by date.
      // autoPay: SCHEDULED/EMI/RD_INSTALMENT true (taken automatically); CARD_BILL false (customer must pay).
      // CARD_BILL appears only while toPayPaise > 0; date = dueDate; amount = toPayPaise.
@@ -610,7 +611,7 @@ CardSummary = { id, kind: "DEBIT"|"CREDIT", product, productName, status: "ACTIV
                 linkedAccount: { id, type, accountNumberMasked } | null,          // DEBIT
                 credit: { limitPaise, availablePaise, outstandingPaise, toPayPaise,
                           minimumDuePaise|null, dueDate|null, overdue } | null }   // CREDIT
-CardDetail  = CardSummary & { issuedAt, pinSetAt|null, replacesCardId|null,
+CardDetail  = CardSummary & { issuedAt, pinSetAt|null, replacesCardId|null, replacesCardLast4|null,
                 controls: CardControls, usageToday: { atmPaise, posPaise, onlinePaise, contactlessPaise } }
                 // usageToday is per account (carried across block/replace) — §7
 CardControls = { onlineEnabled, internationalEnabled, contactlessEnabled,
@@ -633,7 +634,7 @@ GET   /cards/:id/transactions?page&pageSize  → { items: { id, date, merchant, 
       // card authorisations only (approved + declined) of this card
 GET   /cards/:id/activity?page&pageSize      → { items: CardActivityItem[], total }
       CardActivityItem = { id, date, kind: "PURCHASE"|"DECLINED"|"FEE"|"PAYMENT"|"OTHER",
-                           description, amountPaise (signed, − = spend), reference|null, status }
+                           description, amountPaise (signed, − = spend), reference|null, status: "APPROVED"|"DECLINED"|"POSTED" }
       // merges, newest first by (date, createdAt, id):
       //  - CardTransactions of every card sharing this card's accountId (so history survives replacement)
       //  - CREDIT only: ledger postings on the CREDIT_CARD account whose journal type is not CARD_PURCHASE
@@ -711,10 +712,11 @@ LoanProduct = { code, name, tagline, rateFromBps, maxAmountPaise, minAmountPaise
                 maxTenureMonths, processingFee: { kind: "PERCENT"|"FLAT"|"NIL", bps|null, amountPaise|null },
                 feeText: "Up to 1%"|"0.35%"|"₹4,999"|"Nil", tenureText: "12–72 months"|"Up to 30 years"|... }
 GET /loans/products → LoanProduct[]   (exact design texts: §8)
-GET /loans/pre-approved → { eligible: boolean, maxAmountPaise|null, minAmountPaise: 5000000, rateBps|null,
+GET /loans/pre-approved → { eligible: boolean, ineligibleReason: "SCORE_TOO_LOW"|"ACTIVE_PREAPPROVED_LOAN"|null, maxAmountPaise|null, minAmountPaise: 5000000, rateBps|null,
                             minTenureMonths: 12, maxTenureMonths: 72, feeBps: 100 }
 GET /loans/emi?amountPaise&tenureMonths&rateBps
-    → { emiPaise, totalInterestPaise, totalPayablePaise, schedulePreview: first 12 rows }
+    → { emiPaise, totalInterestPaise, totalPayablePaise, schedulePreview: EmiRow[] (first 12) }
+      EmiRow = { seq, emiPaise, principalPaise, interestPaise, closingPrincipalPaise }
 GET /loans/eligibility?productCode&monthlyIncomePaise&tenureMonths
     → { sandboxScore, offeredRateBps, existingEmiPaise, maxEmiPaise, maxEligibleAmountPaise,
         productMaxAmountPaise }
@@ -1710,3 +1712,16 @@ carries across replacement; DEPOSIT ledger accounts closed at maturity or
 closure; EMI/RD collection before scheduled transfers; static routes before
 `:id`; `OTP_RESEND_LIMIT` / `INVALID_STATE` added; IST everywhere (Module 02
 interest stays UTC); 30-day coming-up window; ADR-0025 §4 change count fixed.
+
+### Revision 2026-11-18 (b): contract gaps from frontend build
+Closed six gaps the frontend agent hit while building against §5:
+- `ComingUpItem` gains `cardId`/`loanId`/`depositId` for deep links.
+- `GET /loans/pre-approved` gains `ineligibleReason`.
+- `EmiRow` is defined for `schedulePreview`.
+- `CardDetail.replacesCardLast4` is added.
+- `CardActivityItem.status` is an enum.
+- `DepositProductInfo.payoutOptions` is typed.
+
+Module 02 `Receipt.kind` includes `"CARD_BILL"` (§9.3). The apply wizard's live EMI uses the product's
+"from" rate until eligibility (which needs income) returns the actual rate. That
+is accepted UX, not a gap.
