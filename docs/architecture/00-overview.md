@@ -1,7 +1,7 @@
 # NEXUS BANK — Architecture Overview
 
-Living document. Updated as modules are built. Last updated: 2026-11-17
-(Module 01 kickoff).
+Living document. Updated as modules are built. Last updated: 2026-11-18
+(scope narrowed by ADR-0018; Module 02 completion).
 
 ## 1. What this is
 
@@ -36,6 +36,9 @@ Nexus-Spec-based development/
     ├── commands/
     ├── settings.json      hooks (e.g. session-start memory reminder)
     └── memory/            session continuity notes (gitignored — not a reviewed artifact)
+
+Top level also has `CHANGELOG.md` (user-visible changes per module) and
+`docs/ai-assisted-development.md` (the AI development process).
 ```
 
 ## 4. Module map
@@ -43,14 +46,21 @@ Nexus-Spec-based development/
 Modules are built end-to-end (requirements → ADRs → data model → API →
 UI) one at a time, in SOW §2 order:
 
-1. **Customer & Login** (Module 01 — in progress) — registration, login,
-   profile/onboarding, KYC. See `docs/modules/customer-identity/`.
-2. Banking (accounts, balances, beneficiaries, transfers)
-3. Product Catalog
-4. Marketplace / Merchandise
-5. Marketing (banners, campaigns, offers)
-6. CRM & Enquiries
-7. Admin Portal (cross-cutting; KYC review ships as part of Module 01)
+Order and scope set by ADR-0013, then narrowed by ADR-0018 (2026-11-18):
+
+| # | Module | Status | Docs |
+|---|---|---|---|
+| 01 | Customer & Login: registration, verification, KYC, admin KYC review, activation | ✅ Done (`module-01`) | `docs/modules/customer-identity/` |
+| 02 | Banking: ledger, accounts, transfers, UPI, bills, schedules, interest, statements, alerts, comfort mode | ✅ Done (`module-02`) | `docs/modules/banking/` |
+| 03 | Cards, Loans, Deposits (insurance + investments skipped) | 📝 Specs written | `docs/modules/cards-loans-deposits/` |
+| 04 | Product catalog & applications | ⏸ Skipped (ADR-0018) | |
+| 05 | Offers, marketing, CRM | ⏸ Skipped (ADR-0018) | |
+| 06 | Admin console + RBAC, only for Modules 01–03 | ⏳ Next after 03 | |
+| 07 | Merchandise cart | ⏸ Skipped (ADR-0018) | |
+
+How the work is done (roles, guardrails, verification gate) is in
+[`docs/ai-assisted-development.md`](../ai-assisted-development.md).
+Decision index: [`adr/README.md`](adr/README.md).
 
 ## 5. Module 01 identity model (see ADRs 0001–0007)
 

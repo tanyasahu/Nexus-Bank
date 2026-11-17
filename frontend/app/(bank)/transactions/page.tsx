@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { banking, type ActivityItem, type Page } from "@/lib/banking-api";
 import { ApiError } from "@/lib/api";
 import { useBanking } from "@/components/shell/banking-context";
-import { PageHeader } from "@/components/banking/ui";
+import { CallUsNote, PageHeader } from "@/components/banking/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -78,6 +78,7 @@ export default function TransactionsPage() {
           </>
         )}
       </section>
+      <CallUsNote text="Questions about your money? Call us" />
     </div>
   );
 }

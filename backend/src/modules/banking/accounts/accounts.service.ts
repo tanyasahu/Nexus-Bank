@@ -177,20 +177,26 @@ export class AccountsService {
       throw new BankingRuleError('ACCOUNT_TYPE_NOT_AVAILABLE', 'This account type can’t be opened online.');
     }
     await this.ensureInitialAccount(customerId);
-    const open = await this.prisma.account.count({ where: { customerId, status: 'ACTIVE' } });
-    if (open >= MAX_OPEN_ACCOUNTS) {
-      throw new BankingRuleError('ACCOUNT_LIMIT_REACHED', `You can have up to ${MAX_OPEN_ACCOUNTS} accounts.`);
-    }
-    const account = await this.prisma.account.create({
-      data: {
-        customerId,
-        accountNumber: newAccountNumber(),
-        type,
-        interestRateBps: type === 'CURRENT' ? 0 : SAVINGS_RATE_BPS,
-        overdraftLimitPaise: type === 'CURRENT' ? CURRENT_OVERDRAFT : 0n,
-        openedAt: this.clock.now(),
-        lastAccruedOn: this.clock.now(),
-      },
+    // Count + create under the same per-customer advisory lock as openInitial,
+    // so concurrent requests can't both pass the 5-account check.
+    const account = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${customerId}))`;
+      const open = await tx.account.count({ where: { customerId, status: 'ACTIVE' } });
+      if (open >= MAX_OPEN_ACCOUNTS) {
+        throw new BankingRuleError('ACCOUNT_LIMIT_REACHED', `You can have up to ${MAX_OPEN_ACCOUNTS} accounts.`);
+      }
+      return tx.account.create({
+        data: {
+          customerId,
+          accountNumber: newAccountNumber(),
+          type,
+          // Salary is a savings variant: same 3.50% (business-requirements §2.9).
+          interestRateBps: type === 'CURRENT' ? 0 : SAVINGS_RATE_BPS,
+          overdraftLimitPaise: type === 'CURRENT' ? CURRENT_OVERDRAFT : 0n,
+          openedAt: this.clock.now(),
+          lastAccruedOn: this.clock.now(),
+        },
+      });
     });
     await this.audit.write({
       customerId,
@@ -215,6 +221,7 @@ export class AccountsService {
       id: a.id,
       accountNumberMasked: maskAccount(a.accountNumber),
       type: a.type,
+      nickname: null, // contract field (technical-design §4); no account nicknames in Phase 1 yet
       status: a.status,
       isPrimary: a.isPrimary,
       balancePaise: toNum(a.balancePaise)!,

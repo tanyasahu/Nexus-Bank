@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, CheckCircle2, Clock, XCircle } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, Clock, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/lib/api";
 import { formatDate, formatINR } from "@/lib/money";
-import { banking, type AccountSummary, type Limits, type Receipt } from "@/lib/banking-api";
+import { banking, failureText, type AccountSummary, type Limits, type Receipt } from "@/lib/banking-api";
 import { useBanking } from "@/components/shell/banking-context";
 import { CallUsNote, Money, StatusPill } from "@/components/banking/ui";
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,16 @@ export function modeLabel(mode: string) {
 /** Today's date in IST as YYYY-MM-DD (the sandbox clock is IST). */
 export function todayIst(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+/**
+ * Earliest start date for a schedule. Runs execute at 09:00 IST, so after 09:00
+ * today is already past and the backend rejects it — offer tomorrow instead.
+ */
+export function earliestScheduleDate(): string {
+  const hourIst = Number(new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false }));
+  if (hourIst < 9) return todayIst();
+  return new Date(Date.now() + 24 * 60 * 60 * 1000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 }
 
 export function useLimits() {
@@ -190,12 +200,41 @@ export function LimitBar({ used, total }: { used: number; total: number }) {
 function arrivalText(r: Receipt) {
   if (r.kind === "BILL") return `Your ${r.payeeName} bill is paid.`;
   if (r.mode === "INTERNAL" || r.status === "SUCCESS") return `${r.payeeName} will receive it within seconds.`;
-  return `${r.payeeName} will usually receive it within about 30 minutes.`;
+  return `${r.payeeName} will receive it usually within a minute (sandbox).`;
 }
 
 /** Success / processing / failed receipt (design: TRANSFER WIZARD · Done). */
-export function ReceiptView({ receipt, againHref, againLabel = "Make another payment" }: { receipt: Receipt; againHref?: string; againLabel?: string }) {
+export function ReceiptView({ receipt: initial, againHref, againLabel = "Make another payment" }: { receipt: Receipt; againHref?: string; againLabel?: string }) {
+  const { refresh } = useBanking();
+  const [receipt, setReceipt] = useState(initial);
   const [note, setNote] = useState<string | null>(null);
+  useEffect(() => setReceipt(initial), [initial]);
+
+  // NEFT/RTGS settle in the background (~1 min sandbox): poll until terminal, then refresh balances + bell.
+  const pending = receipt.status === "PROCESSING";
+  useEffect(() => {
+    if (!pending) return;
+    let stopped = false;
+    const t = setInterval(async () => {
+      try {
+        const r = await banking.payment(receipt.paymentId);
+        if (stopped) return;
+        if (r.status !== "PROCESSING") {
+          stopped = true;
+          clearInterval(t);
+          setReceipt(r);
+          void refresh();
+        }
+      } catch {
+        // transient — try again on the next tick
+      }
+    }, 5000);
+    return () => {
+      stopped = true;
+      clearInterval(t);
+    };
+  }, [pending, receipt.paymentId, refresh]);
+
   const [downloading, setDownloading] = useState(false);
   const failed = receipt.status === "FAILED";
   const processing = receipt.status === "PROCESSING";
@@ -226,7 +265,7 @@ export function ReceiptView({ receipt, againHref, againLabel = "Make another pay
         </p>
         {failed ? (
           <p className="text-body text-error" role="alert">
-            {receipt.failureCode ? `${receipt.failureCode.replace(/_/g, " ").toLowerCase()}. ` : ""}No money was taken.
+            {receipt.failureCode ? `${capitalise(failureText(receipt.failureCode))}. ` : ""}No money was taken.
           </p>
         ) : (
           <p className="text-body text-ink-700">{arrivalText(receipt)}</p>
@@ -299,6 +338,20 @@ export function ReceiptView({ receipt, againHref, againLabel = "Make another pay
     </div>
   );
 }
+
+export const FIRST_PAYMENT_WARNING =
+  "First payment to a new person. Make sure you know them — NEXUS will never ask you to send money to “verify” your account.";
+
+export function Warning({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="flex items-start gap-2 rounded-control border border-warning/40 bg-[#FEF4E2] p-3 text-small text-ink-900">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Comfort-mode second confirmation above ₹50,000 (design system v2). */
 export const COMFORT_CONFIRM_PAISE = 50_000_00;

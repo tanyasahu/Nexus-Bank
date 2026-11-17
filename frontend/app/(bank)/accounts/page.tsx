@@ -7,7 +7,7 @@ import { ApiError } from "@/lib/api";
 import { newIdempotencyKey } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useBanking } from "@/components/shell/banking-context";
-import { Money, PageHeader } from "@/components/banking/ui";
+import { CallUsNote, Money, PageHeader } from "@/components/banking/ui";
 import { Button } from "@/components/ui/button";
 import { rate, TIER_LABEL, TYPE_LABEL } from "@/components/banking/activity-list";
 
@@ -133,6 +133,7 @@ export default function AccountsPage() {
           <p className="text-h2 font-semibold text-ink-900 mt-1">{TIER_LABEL[customer.tier]}</p>
         </div>
       </section>
+      <CallUsNote text="Questions about your money? Call us" />
     </div>
   );
 }

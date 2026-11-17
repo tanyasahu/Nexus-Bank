@@ -6,7 +6,7 @@ import { banking } from "@/lib/banking-api";
 import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useBanking } from "@/components/shell/banking-context";
-import { PageHeader } from "@/components/banking/ui";
+import { CallUsNote, PageHeader } from "@/components/banking/ui";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { DateRange, isoDay, TYPE_LABEL } from "@/components/banking/activity-list";
@@ -110,6 +110,7 @@ function Statements() {
           <Button type="submit" loading={busy} loadingText="Preparing…" disabled={!accountId || !range.from || !range.to}>Download</Button>
         </form>
       )}
+      <CallUsNote text="Questions about your money? Call us" />
     </div>
   );
 }

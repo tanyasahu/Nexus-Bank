@@ -24,6 +24,7 @@ export interface AccountSummary {
   holdPaise: number;
   interestRateBps: number;
   ifsc: string;
+  nickname?: string | null;
 }
 
 export interface AccountDetails extends AccountSummary {
@@ -176,6 +177,8 @@ export interface Schedule {
   runsDone: number;
   status: "AWAITING_OTP" | "ACTIVE" | "PAUSED" | "CANCELLED" | "COMPLETED";
   remarks: string | null;
+  /** Set when setup failed, e.g. "AUTHENTICATION_FAILED" after the 3rd wrong OTP. */
+  failureReason?: string | null;
 }
 
 export interface Notification {
@@ -249,7 +252,9 @@ export const banking = {
   /** Generate the key once per user action and reuse it on retry. */
   createPayment: (p: PaymentRequest, idempotencyKey: string) =>
     request<PaymentCreated>("/banking/payments", json("POST", p, { "Idempotency-Key": idempotencyKey })),
-  confirmPayment: (id: string, otp: string) => request<Receipt>(`/banking/payments/${id}/confirm`, json("POST", { otp })),
+  /** One key per confirm attempt (the backend requires it). */
+  confirmPayment: (id: string, otp: string, idempotencyKey = newIdempotencyKey()) =>
+    request<Receipt>(`/banking/payments/${id}/confirm`, json("POST", { otp }, { "Idempotency-Key": idempotencyKey })),
   resendPaymentOtp: (id: string) => request<OtpChallenge>(`/banking/payments/${id}/resend-otp`, json("POST")),
   payment: (id: string) => request<Receipt>(`/banking/payments/${id}`),
   payments: (page = 1, pageSize = 20) => request<Page<Receipt>>(`/banking/payments${qs({ page, pageSize })}`),
@@ -266,7 +271,11 @@ export const banking = {
     s: { fromAccountId: string; beneficiaryId: string; mode: "INTERNAL" | "NEFT" | "IMPS" | "RTGS"; amountPaise: number; frequency: Schedule["frequency"]; startDate: string; runsTotal?: number; remarks?: string },
     idempotencyKey: string,
   ) => request<OtpChallenge & { scheduleId: string; status: Schedule["status"] }>("/banking/schedules", json("POST", s, { "Idempotency-Key": idempotencyKey })),
-  confirmSchedule: (id: string, otp: string) => request<Schedule>(`/banking/schedules/${id}/confirm`, json("POST", { otp })),
+  /** One key per confirm attempt (the backend requires it). 200 with status CANCELLED after the 3rd wrong OTP. */
+  confirmSchedule: (id: string, otp: string, idempotencyKey = newIdempotencyKey()) =>
+    request<Schedule>(`/banking/schedules/${id}/confirm`, json("POST", { otp }, { "Idempotency-Key": idempotencyKey })),
+  /** Same shape as payment resend. Capped at 3 resends; the 4th is a 422 with a message. */
+  resendScheduleOtp: (id: string) => request<OtpChallenge>(`/banking/schedules/${id}/otp/resend`, json("POST")),
   updateSchedule: (id: string, patch: { amountPaise?: number; status?: "PAUSED" | "ACTIVE" | "CANCELLED" }) =>
     request<Schedule>(`/banking/schedules/${id}`, json("PATCH", patch)),
 
@@ -274,18 +283,31 @@ export const banking = {
   readAllNotifications: () => request<void>("/banking/notifications/read-all", json("POST")),
 };
 
-/** Plain-language payment statuses (comfort mode rule: "Money sent", not "IMPS successful"). */
-export function statusText(status: ActivityStatus | PaymentStatus): { label: string; tone: "success" | "pending" | "failed" | "neutral" } {
+/**
+ * Payment status labels. Standard: "Success" / "Processing" / "Failed".
+ * Comfort mode uses plain phrases (design system v2: "Money sent", not "IMPS successful").
+ */
+export function statusText(
+  status: ActivityStatus | PaymentStatus,
+  comfort = false,
+): { label: string; tone: "success" | "pending" | "failed" | "neutral" } {
   switch (status) {
     case "SUCCESS":
-      return { label: "Done", tone: "success" };
+      return { label: comfort ? "Money sent" : "Success", tone: "success" };
     case "PROCESSING":
-      return { label: "In progress", tone: "pending" };
+      return { label: comfort ? "On its way" : "Processing", tone: "pending" };
     case "FAILED":
-      return { label: "Didn’t go", tone: "failed" };
+      return { label: comfort ? "Didn’t go — not taken" : "Failed", tone: "failed" };
     case "REVERSED":
       return { label: "Reversed", tone: "neutral" };
     default:
       return { label: "Waiting for code", tone: "pending" };
   }
+}
+
+/** Customer-facing reason for a failed payment or schedule ("authentication failed" for OTP failures). */
+export function failureText(code: string | null | undefined): string {
+  if (!code) return "";
+  if (/AUTH|OTP/.test(code)) return "authentication failed";
+  return code.replace(/_/g, " ").toLowerCase();
 }

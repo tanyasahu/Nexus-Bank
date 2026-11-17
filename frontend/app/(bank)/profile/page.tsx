@@ -21,8 +21,8 @@ export default function ProfilePage() {
     <div className="space-y-6 max-w-4xl">
       <div className="flex items-center gap-4">
         <span aria-hidden className="h-14 w-14 shrink-0 rounded-full bg-hero text-white text-h3 font-semibold flex items-center justify-center">{initials}</span>
-        <div>
-          <h1 className="text-h1 text-deep-navy">{name}</h1>
+        <div className="min-w-0">
+          <h1 className="min-w-0 text-h1 text-deep-navy break-words">{name}</h1>
           <p className="text-small text-body-secondary">Customer ID {c.customerNumber ?? "—"} · customer since — · {TIER_LABEL[c.tier]}</p>
         </div>
       </div>
@@ -56,7 +56,7 @@ export default function ProfilePage() {
         <TabsContent value="security">
           <div className="rounded-card border border-border bg-white p-6 opacity-60">
             <h2 className="text-h3 text-ink-900">Security &amp; MFA</h2>
-            <p className="text-small text-slate-600 mt-2">Coming soon. Multi-factor authentication is deferred in Phase 1 (ADR-0004).</p>
+            <p className="text-small text-slate-600 mt-2">This service isn’t available in the demo yet.</p>
           </div>
         </TabsContent>
         <TabsContent value="notifications">

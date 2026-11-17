@@ -1,0 +1,33 @@
+# Architecture Decision Records
+
+Every decision that isn't directly derivable from the SOW or the UI
+reference is recorded here **before** it's implemented (CLAUDE.md).
+Use `/new-adr`. Never delete an ADR: supersede it, and link both ways.
+
+**Status values**
+- **Accepted:** decided by the owner, or purely technical with one
+  correct answer.
+- **Accepted, architect's default:** decided by the AI lead during an
+  autonomous run (ADR-0018 §3). The owner reviews these at the end of the run.
+- **Superseded by ADR-NNNN.**
+
+| ADR | Decision | Area | Status |
+|---|---|---|---|
+| [0001](0001-separate-auth-identity-from-customer.md) | Auth identity is separate from the Customer entity | Identity | Accepted |
+| [0002](0002-activation-rule.md) | Activation = email + mobile verified + KYC approved | Identity | Accepted |
+| [0003](0003-login-allowed-before-activation.md) | Login before activation; access gated downstream | Identity | Accepted |
+| [0004](0004-mfa-deferred.md) | MFA / device step-up deferred past Phase 1 | Identity | Accepted |
+| [0005](0005-audit-log-required.md) | Append-only audit log is a Phase 1 requirement | Cross-cutting | Accepted |
+| [0006](0006-draft-autosave-and-uniqueness-and-resubmission.md) | Draft autosave, uniqueness, unlimited KYC resubmission | Identity | Accepted |
+| [0007](0007-kyc-review-model.md) | KYC = simulated auto-checks + manual admin queue | Identity | Accepted |
+| [0008](0008-testing-strategy.md) | TDD for business logic, Playwright for UI contracts | Process | Accepted |
+| [0009](0009-secrets-management.md) | Secrets management policy | Process | Accepted |
+| [0010](0010-design-defines-product-scope.md) | The UI design defines product scope (amended by 0018) | Scope | Accepted |
+| [0011](0011-sandbox-account-on-activation.md) | Activation opens a savings account with ₹1,00,000 | Banking | Accepted |
+| [0012](0012-admin-role-based-access.md) | Admin console uses real RBAC | Admin | Accepted |
+| [0013](0013-comfort-mode-responsive-build-order.md) | Comfort mode, responsive web, build order (amended by 0018) | Scope / UX | Accepted |
+| [0014](0014-double-entry-ledger.md) | Double-entry ledger in integer paise | Banking | Accepted |
+| [0015](0015-transfer-rules.md) | Transfer rules: limits, OTP, scheduling | Banking | Accepted |
+| [0016](0016-banking-interest-tier-accounts-payments.md) | Interest, tiers, RMs, extra accounts, bills, UPI | Banking | Accepted |
+| [0017](0017-git-branching-strategy.md) | Green `main`, one branch per unit of work | Process | Accepted |
+| [0018](0018-reduced-phase1-scope.md) | Reduced scope: banking, cards/loans/deposits, matching admin | Scope | Accepted |

@@ -3,7 +3,6 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDate, formatINR, parseRupeesToPaise } from "@/lib/money";
 import { banking, type Beneficiary, type PaymentRequest, type Quote } from "@/lib/banking-api";
@@ -22,6 +21,7 @@ import {
   SidePanel,
   Stepper,
   SummaryRows,
+  Warning,
   accountTypeLabel,
   errorMessage,
   modeLabel,
@@ -313,9 +313,6 @@ function TransferWizard() {
                   ...(remarks.trim() ? ([["Remarks", remarks.trim()]] as [string, string][]) : []),
                 ]}
               />
-              {cooling && (
-                <Warning>First payment to a new person. Make sure you know them — NEXUS will never ask you to send money to “verify” your account.</Warning>
-              )}
               {quote.warnings.map((w) => (
                 <Warning key={w}>{w}</Warning>
               ))}
@@ -360,14 +357,5 @@ function TransferWizard() {
       </div>
       {otherOwn.length === 0 && payee?.kind === "own" && <ErrorText>You need another account to move money between your own accounts.</ErrorText>}
     </div>
-  );
-}
-
-function Warning({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="flex items-start gap-2 rounded-control border border-warning/40 bg-[#FEF4E2] p-3 text-small text-ink-900">
-      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
-      <span>{children}</span>
-    </p>
   );
 }

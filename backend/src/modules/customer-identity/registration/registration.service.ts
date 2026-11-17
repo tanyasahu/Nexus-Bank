@@ -51,7 +51,10 @@ export class RegistrationService {
   /** Create or update a draft registration keyed by email+mobile. */
   async saveDraft(dto: SaveDraftDto) {
     const existingDraft = await this.prisma.customer.findFirst({
-      where: { email: dto.email, mobile: dto.mobile },
+      // Only a genuine unfinished draft may be resumed. A completed customer
+      // with this email+mobile must fall through to assertUnique (400);
+      // matching them here let anyone overwrite their password (takeover).
+      where: { email: dto.email, mobile: dto.mobile, registrationStep: { not: null } },
     });
 
     if (existingDraft) {
@@ -89,7 +92,10 @@ export class RegistrationService {
     }
 
     const existingDraft = await this.prisma.customer.findFirst({
-      where: { email: dto.email, mobile: dto.mobile },
+      // Only a genuine unfinished draft may be resumed. A completed customer
+      // with this email+mobile must fall through to assertUnique (400);
+      // matching them here let anyone overwrite their password (takeover).
+      where: { email: dto.email, mobile: dto.mobile, registrationStep: { not: null } },
     });
 
     await this.assertUnique(dto.email, dto.mobile, existingDraft?.id);

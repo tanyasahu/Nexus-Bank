@@ -39,3 +39,6 @@ docker-compose.override.yml
 # business requirements, technical design) live in docs/ and ARE committed.
 .claude/memory/
 docs/source-pdfs/
+
+# Agent harness scratch worktrees
+.claude/worktrees/

@@ -8,7 +8,7 @@ import { nextRunDate } from '../common/banking-rules';
 import { maskAccount, toNum } from '../common/money';
 import { BankingRuleError } from '../common/rule-error';
 import { NotificationsService } from '../notifications/notifications.service';
-import { OtpService } from '../payments/otp.service';
+import { MAX_ATTEMPTS, OtpService } from '../payments/otp.service';
 import { PaymentsService } from '../payments/payments.service';
 import { SandboxClock } from '../sandbox/sandbox-clock.service';
 
@@ -56,6 +56,10 @@ export class SchedulesService {
       runsTotal: s.runsTotal,
       runsDone: s.runsDone,
       status: s.status,
+      // Only an AWAITING_OTP → CANCELLED transition can carry wrong OTPs: once
+      // confirmed, no further codes are verified for the schedule.
+      failureReason:
+        s.status === 'CANCELLED' && (await this.otp.wrongAttempts(s.id)) >= MAX_ATTEMPTS ? ('AUTHENTICATION_FAILED' as const) : null,
       remarks: s.remarks,
     };
   }
@@ -122,6 +126,14 @@ export class SchedulesService {
     if (!check.ok) {
       if (check.exhausted) {
         const cancelled = await this.prisma.scheduledTransfer.update({ where: { id }, data: { status: 'CANCELLED' } });
+        await this.audit.write({
+          customerId,
+          actorType: ActorType.CUSTOMER,
+          actorId: customerId,
+          action: 'SCHEDULE_AUTH_FAILED',
+          reason: 'AUTHENTICATION_FAILED',
+          metadata: { scheduleId: id, from: 'AWAITING_OTP', to: 'CANCELLED' },
+        });
         return this.view(cancelled);
       }
       throw new BankingRuleError('OTP_INVALID', `That code isn’t right. ${check.attemptsLeft} attempt(s) left.`, {
@@ -131,6 +143,13 @@ export class SchedulesService {
     const active = await this.prisma.scheduledTransfer.update({ where: { id }, data: { status: 'ACTIVE' } });
     await this.audit.write({ customerId, actorType: ActorType.CUSTOMER, actorId: customerId, action: 'SCHEDULE_CREATED', metadata: { scheduleId: id } });
     return this.view(active);
+  }
+
+  /** New code for a schedule awaiting OTP; same 3-resend cap as payments. */
+  async resendOtp(customerId: string, id: string) {
+    const s = await this.ownedSchedule(customerId, id);
+    if (s.status !== 'AWAITING_OTP') throw new BankingRuleError('NOT_AWAITING_OTP', 'This scheduled transfer is already set up or cancelled.');
+    return this.otp.issue(customerId, 'SCHEDULE', s.id);
   }
 
   async update(customerId: string, id: string, patch: { amountPaise?: number; status?: 'PAUSED' | 'ACTIVE' | 'CANCELLED' }) {
@@ -161,8 +180,9 @@ export class SchedulesService {
     });
     for (const s of due) {
       const runNumber = s.runsDone + 1;
+      const runKey = `schedule:${s.id}:${runNumber}`;
       try {
-        const created = await this.payments.create(s.customerId, `schedule:${s.id}:${runNumber}`, {
+        const created = await this.payments.create(s.customerId, runKey, {
           kind: 'TRANSFER',
           fromAccountId: s.fromAccountId,
           beneficiaryId: s.beneficiaryId,
@@ -175,11 +195,15 @@ export class SchedulesService {
         await this.payments.execute(created.paymentId);
       } catch (e) {
         if (!(e instanceof BankingRuleError) && !(e instanceof NotFoundException)) throw e;
+        const message = (e.getResponse() as { message: string }).message;
+        const code = e instanceof BankingRuleError ? e.code : 'PAYEE_NOT_FOUND';
+        // Recorded in history as "didn't go — not taken" (business-requirements §2.3, §2.8).
+        await this.payments.recordFailedRun(s, runKey, code, message);
         await this.notifications.notify(
           s.customerId,
           'PAYMENT_FAILED',
           'Scheduled transfer didn’t go',
-          `${(e.getResponse() as { message: string }).message} No money was taken. The schedule continues.`,
+          `${message} No money was taken. The schedule continues.`,
         );
       }
       const finished = s.runsTotal !== null && runNumber >= s.runsTotal;

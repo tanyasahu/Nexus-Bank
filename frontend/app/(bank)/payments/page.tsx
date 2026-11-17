@@ -334,7 +334,7 @@ function ScheduledTab() {
             Schedule a transfer
           </Button>
         )}
-        <CallUsNote />
+        {!showForm && <CallUsNote />}
       </div>
     </div>
   );

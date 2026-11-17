@@ -199,8 +199,17 @@ export class BankingController {
 
   @Post('payments/:id/confirm')
   @HttpCode(200)
-  confirm(@CurrentCustomer() customerId: string, @Param('id', ParseUUIDPipe) id: string, @Body() dto: OtpDto) {
-    return this.payments.confirm(customerId, id, dto.otp);
+  confirm(
+    @CurrentCustomer() customerId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Headers('idempotency-key') key: string,
+    @Body() dto: OtpDto,
+  ) {
+    // Replaying the same key returns the stored receipt. Rule errors (e.g. a
+    // wrong OTP) are not stored, so a retry with the same key re-evaluates.
+    return this.idempotency.run(customerId, requireIdempotencyKey(key), `POST /banking/payments/${id}/confirm`, () =>
+      this.payments.confirm(customerId, id, dto.otp),
+    );
   }
 
   @Post('payments/:id/resend-otp')
@@ -292,8 +301,21 @@ export class BankingController {
 
   @Post('schedules/:id/confirm')
   @HttpCode(200)
-  confirmSchedule(@CurrentCustomer() customerId: string, @Param('id', ParseUUIDPipe) id: string, @Body() dto: OtpDto) {
-    return this.schedules.confirm(customerId, id, dto.otp);
+  confirmSchedule(
+    @CurrentCustomer() customerId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Headers('idempotency-key') key: string,
+    @Body() dto: OtpDto,
+  ) {
+    return this.idempotency.run(customerId, requireIdempotencyKey(key), `POST /banking/schedules/${id}/confirm`, () =>
+      this.schedules.confirm(customerId, id, dto.otp),
+    );
+  }
+
+  @Post('schedules/:id/otp/resend')
+  @HttpCode(200)
+  resendScheduleOtp(@CurrentCustomer() customerId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return this.schedules.resendOtp(customerId, id);
   }
 
   @Patch('schedules/:id')
