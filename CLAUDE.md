@@ -67,6 +67,18 @@ Never commit `.env`/`.env.local`/anything with a real credential — only
 `docs/architecture/adr/0009-secrets-management.md` for the full policy
 and the non-optional checklist before any production rollout.
 
+## Production-readiness boundary
+
+This project is a Phase 1 sandbox (SOW §7): no real funds, no real
+verification, simulated everything. Don't build real-money-grade
+infrastructure (signed sessions, bcrypt, rate limiting, TLS, etc.)
+speculatively — see
+`docs/architecture/pre-production-security-checklist.md` for the full
+list of what's deliberately deferred and why. That checklist is the gate
+before any discussion of handling real funds or real customer data — not
+something to start chipping away at inside Phase 1 scope without being
+asked.
+
 ## Module workflow
 
 Each module goes: business requirements → ADRs for open questions →

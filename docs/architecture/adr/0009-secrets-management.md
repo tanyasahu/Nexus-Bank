@@ -68,3 +68,10 @@ later.
   accidentally-committed secrets in CI (flagged above as a prod
   prerequisite, not yet built, since there's no CI pipeline at all yet in
   Phase 1).
+
+## Related
+
+- `docs/architecture/pre-production-security-checklist.md` — the fuller
+  pre-production gate this ADR's checklist items are also tracked in,
+  alongside session/auth/infra/observability/compliance gaps beyond just
+  secrets.
