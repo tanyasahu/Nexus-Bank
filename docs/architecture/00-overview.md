@@ -51,7 +51,7 @@ Order and scope set by ADR-0013, then narrowed by ADR-0018 (2026-11-18):
 | # | Module | Status | Docs |
 |---|---|---|---|
 | 01 | Customer & Login: registration, verification, KYC, admin KYC review, activation | ✅ Done (`module-01`) | `docs/modules/customer-identity/` |
-| 02 | Banking: ledger, accounts, transfers, UPI, bills, schedules, interest, statements, alerts, comfort mode | 🟡 QA fixes in progress | `docs/modules/banking/` |
+| 02 | Banking: ledger, accounts, transfers, UPI, bills, schedules, interest, statements, alerts, comfort mode | ✅ Done (`module-02`) | `docs/modules/banking/` |
 | 03 | Cards, Loans, Deposits (insurance + investments skipped) | 📝 Specs written | `docs/modules/cards-loans-deposits/` |
 | 04 | Product catalog & applications | ⏸ Skipped (ADR-0018) | |
 | 05 | Offers, marketing, CRM | ⏸ Skipped (ADR-0018) | |

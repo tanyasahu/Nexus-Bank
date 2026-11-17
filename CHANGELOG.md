@@ -6,7 +6,13 @@ completions are tagged `module-NN` (ADR-0017).
 
 ## [Unreleased]
 
-### Module 02: Banking (completion)
+## [module-02] Module 02: Banking: completion (2026-11-18)
+
+### Security
+- Fixed: registration could take over a completed account by re-registering
+  with its email + mobile (password overwritten, session issued).
+
+### Banking
 - Fixed: 3-attempt OTP limit could be bypassed by resending.
 - Fixed: a schedule whose OTP failed 3 times was reported as set up.
 - Fixed: interest credits and external-transfer settlement were not
