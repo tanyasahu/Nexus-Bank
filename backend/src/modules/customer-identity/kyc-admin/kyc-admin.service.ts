@@ -1,15 +1,18 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { ActorType, KycStatus } from '@prisma/client';
+import { KycStatus } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { ActivationService } from '../activation/activation.service';
+import { AdminContext, adminAudit } from '../admin-rbac/admin-identity';
 
 /**
  * Admin-facing KYC review (ADR-0007: simulated auto-checks feed a manual
  * admin decision; auto-checks never gate status themselves). Every
  * approve/reject/request-info action here writes an AuditLogEntry
  * (ADR-0005) and, for approve/reject, triggers ActivationService.recompute
- * (technical-design.md §3, §5.3).
+ * (technical-design.md §3, §5.3). The actor is the resolved AdminUser:
+ * reviewedBy and the audit actorId are AdminUser.id, and the audit metadata
+ * carries { adminId, role } (ADR-0026 §7).
  */
 @Injectable()
 export class KycAdminService {
@@ -49,7 +52,7 @@ export class KycAdminService {
     }
   }
 
-  async approve(submissionId: string, adminId: string, note?: string) {
+  async approve(submissionId: string, admin: AdminContext, note?: string) {
     const submission = await this.getSubmissionOrThrow(submissionId);
     this.assertReviewable(submission.status);
 
@@ -58,7 +61,7 @@ export class KycAdminService {
       data: {
         status: KycStatus.APPROVED,
         reviewerNote: note ?? null,
-        reviewedBy: adminId,
+        reviewedBy: admin.id,
         reviewedAt: new Date(),
       },
     });
@@ -68,21 +71,19 @@ export class KycAdminService {
       data: { kycStatus: KycStatus.APPROVED },
     });
 
-    await this.audit.write({
+    await this.audit.write(adminAudit(admin, {
       customerId: submission.customerId,
-      actorType: ActorType.ADMIN,
-      actorId: adminId,
       action: 'KYC_APPROVED',
       reason: note,
       metadata: { submissionId },
-    });
+    }));
 
     await this.activation.recompute(submission.customerId);
 
     return updated;
   }
 
-  async reject(submissionId: string, adminId: string, reason: string) {
+  async reject(submissionId: string, admin: AdminContext, reason: string) {
     const submission = await this.getSubmissionOrThrow(submissionId);
     this.assertReviewable(submission.status);
 
@@ -91,7 +92,7 @@ export class KycAdminService {
       data: {
         status: KycStatus.REJECTED,
         reviewerNote: reason,
-        reviewedBy: adminId,
+        reviewedBy: admin.id,
         reviewedAt: new Date(),
       },
     });
@@ -101,21 +102,19 @@ export class KycAdminService {
       data: { kycStatus: KycStatus.REJECTED },
     });
 
-    await this.audit.write({
+    await this.audit.write(adminAudit(admin, {
       customerId: submission.customerId,
-      actorType: ActorType.ADMIN,
-      actorId: adminId,
       action: 'KYC_REJECTED',
       reason,
       metadata: { submissionId },
-    });
+    }));
 
     await this.activation.recompute(submission.customerId);
 
     return updated;
   }
 
-  async requestInfo(submissionId: string, adminId: string, note: string) {
+  async requestInfo(submissionId: string, admin: AdminContext, note: string) {
     const submission = await this.getSubmissionOrThrow(submissionId);
     this.assertReviewable(submission.status);
 
@@ -124,7 +123,7 @@ export class KycAdminService {
       data: {
         status: KycStatus.ADDITIONAL_INFO_REQUESTED,
         reviewerNote: note,
-        reviewedBy: adminId,
+        reviewedBy: admin.id,
         reviewedAt: new Date(),
       },
     });
@@ -134,14 +133,12 @@ export class KycAdminService {
       data: { kycStatus: KycStatus.ADDITIONAL_INFO_REQUESTED },
     });
 
-    await this.audit.write({
+    await this.audit.write(adminAudit(admin, {
       customerId: submission.customerId,
-      actorType: ActorType.ADMIN,
-      actorId: adminId,
       action: 'KYC_ADDITIONAL_INFO_REQUESTED',
       reason: note,
       metadata: { submissionId },
-    });
+    }));
 
     // No activation recompute here — ADDITIONAL_INFO_REQUESTED is not
     // APPROVED, so activation remains unaffected (technical-design.md §3

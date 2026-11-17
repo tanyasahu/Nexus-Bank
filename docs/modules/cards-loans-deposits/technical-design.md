@@ -1129,9 +1129,19 @@ Built and tested **before** any `/admin/applications` route.
 3. **`@RequirePermission(...)` and `PermissionGuard`.** Any-of semantics;
    403 `PERMISSION_DENIED`. Fails closed for an `/admin/*` or `/sandbox/*`
    handler without the decorator.
-4. **Audit.** An `adminActor(req.admin)` helper gives `actorType: ADMIN`,
+   - As built: `PermissionGuard` is a global guard (`APP_GUARD`), so the
+     fail-closed rule also covers a controller that forgets
+     `@UseGuards(AdminRoleGuard)`. For admin routes it resolves the admin
+     itself first (so `ADMIN_UNKNOWN` always wins over `PERMISSION_DENIED`).
+   - The decorator may sit on the handler or the controller class.
+   - `GET /admin/me` needs no permission. It is declared with an explicit
+     `@AllowAnyAdmin()` decorator instead, so the fail-closed rule still
+     refuses a handler that has neither.
+   - Code: `customer-identity/admin-rbac/`.
+4. **Audit.** An `adminAudit(req.admin, entry)` helper (in
+   `admin-rbac/admin-identity.ts`) gives `actorType: ADMIN`,
    `actorId: AdminUser.id` and `metadata: { adminId, role }`, merged into
-   every admin audit write.
+   the entry's own metadata, for every admin audit write.
 5. **KYC admin routes** move to `@RequirePermission('kyc.review')`.
    `reviewedBy` = `AdminUser.id`. KYC audit rows get `{ adminId, role }`.
 6. **Sandbox routes** move to `@RequirePermission('sandbox.control')`.
@@ -1333,8 +1343,9 @@ ids and amounts, never a PIN or any card-number digits beyond `panLast4`.
   - APPLICATION_REVIEW_STARTED
   - APPLICATION_APPROVED, APPLICATION_DECLINED, with
     `{ adminId, role, note, recommendation, overridden, creditLimitPaise? }`
-  - KYC_APPROVED / KYC_REJECTED / KYC_INFO_REQUESTED (Module 01; now with
-    `{ adminId, role }`)
+  - KYC_APPROVED / KYC_REJECTED / KYC_ADDITIONAL_INFO_REQUESTED (Module 01's
+    existing action names, unchanged so the audit history stays consistent;
+    now with `{ adminId, role }`)
 - **System:**
   - CARD_ISSUED (reason: ACCOUNT_OPENED | BACKFILL | REPLACEMENT | APPLICATION)
   - LOAN_DISBURSED

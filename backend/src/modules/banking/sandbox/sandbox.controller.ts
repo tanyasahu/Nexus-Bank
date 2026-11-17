@@ -1,12 +1,18 @@
 import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { PERMISSIONS } from '../../customer-identity/admin-rbac/rbac.constants';
+import { RequirePermission } from '../../customer-identity/admin-rbac/require-permission.decorator';
 import { AdminRoleGuard } from '../../customer-identity/common/guards/admin-role.guard';
 import { AdvanceClockDto } from '../banking.dto';
 import { SandboxClock } from './sandbox-clock.service';
 import { SchedulerService } from './scheduler.service';
 
-/** Admin-only sandbox controls for demos and tests. Not a real-bank feature. */
+/**
+ * Admin-only sandbox controls for demos and tests. Not a real-bank feature.
+ * Needs `sandbox.control`, which every seeded role holds (ADR-0026 §3, §8).
+ */
 @Controller('sandbox')
 @UseGuards(AdminRoleGuard)
+@RequirePermission(PERMISSIONS.SANDBOX_CONTROL)
 export class SandboxController {
   constructor(
     private readonly clock: SandboxClock,

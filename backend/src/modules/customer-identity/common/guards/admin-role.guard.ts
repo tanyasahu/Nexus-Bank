@@ -1,27 +1,26 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import { PrismaService } from '../../../../prisma/prisma.service';
+import { adminForRequest } from '../../admin-rbac/admin-identity';
 
 /**
- * Checks for the admin role claim on the request.
+ * Resolves the `x-admin-id` header to a seeded, ACTIVE AdminUser and sets
+ * `req.admin = { id, name, roleCode, roleName, permissions }` (ADR-0026 §5–6).
+ * A missing header, an unknown name or a SUSPENDED admin gets 403
+ * `ADMIN_UNKNOWN`. The id is matched exactly first, then the normalised name.
  *
- * Phase 1 note: real Keycloak/OIDC role-claim extraction (JWT verification,
- * realm-role mapping, etc.) is out of scope for this pass — see
- * auth/keycloak.service.ts for the same stub boundary. For now this reads
- * a simulated claim the caller is expected to set (e.g. via an `x-admin`
- * header or `req.adminId` populated by test/dev middleware), so the guard's
- * shape and all `/admin/*` routes that depend on it (technical-design.md
- * §6) are real and enforced, even though the identity source is a stub.
+ * Permissions are checked by the global PermissionGuard against
+ * `@RequirePermission(...)`, which also refuses (fails closed) any `/admin/*`
+ * or `/sandbox/*` handler without a declared permission.
+ *
+ * Phase 1: the identity is simulated — a name, not a credential
+ * (pre-production checklist §1). The permission model is real.
  */
 @Injectable()
 export class AdminRoleGuard implements CanActivate {
-  canActivate(context: ExecutionContext): boolean {
-    const req = context.switchToHttp().getRequest();
-    const adminId: string | undefined = req.adminId ?? req.headers['x-admin-id'];
+  constructor(private readonly prisma: PrismaService) {}
 
-    if (!adminId) {
-      throw new ForbiddenException('Admin role required for this action.');
-    }
-
-    req.adminId = adminId;
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    await adminForRequest(this.prisma, context.switchToHttp().getRequest());
     return true;
   }
 }
