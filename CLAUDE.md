@@ -8,9 +8,11 @@ and KYC. No real money movement, no real verification integrations. See
 
 1. Read `docs/architecture/00-overview.md` — current module map and
    conventions.
-2. Read `.claude/memory/session-log.md` — what happened in prior sessions,
+2. Skim `docs/ai-assisted-development.md` (process, guardrails,
+   verification gate) and `docs/architecture/adr/README.md` (decision index).
+3. Read `.claude/memory/session-log.md` — what happened in prior sessions,
    what's in progress, what's blocked.
-3. For the module you're working on, read its
+4. For the module you're working on, read its
    `docs/modules/<module>/business-requirements.md` and
    `technical-design.md` before writing code.
 
@@ -59,6 +61,13 @@ start of every future session, so it must stay scannable.
 - **Before calling any module "done," run a real end-to-end smoke test**
   against a live database. Type-checking and unit tests passing is not
   sufficient evidence the system works end-to-end.
+
+## Docs to keep current
+
+When a module or the process changes, update these in the same branch: the
+module table in `docs/architecture/00-overview.md`,
+`docs/architecture/adr/README.md` (new ADRs), `CHANGELOG.md` (user-visible
+changes), and `docs/ai-assisted-development.md` (process changes).
 
 ## Branching (ADR-0017)
 

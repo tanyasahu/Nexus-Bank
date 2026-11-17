@@ -28,3 +28,13 @@ Hard rules:
   when building screens this module already covers.
 - Don't build screens for modules that haven't had their technical
   design written yet (see CLAUDE.md "module workflow").
+
+Shared operating rules (all agents, see docs/ai-assisted-development.md):
+- Work on the branch you're given (ADR-0017). Never commit to `main`, and
+  never run state-changing git (commit/switch/stash) unless your brief says to.
+- Business logic is test-first: show the new test failing before the fix.
+- Never kill `node` by image name; stop only PIDs you started. A
+  `next build` stuck after the version banner means a stale `frontend/.next`.
+- Playwright specs that create customers must give each one a distinct name.
+- Report honestly: what was verified (with test output), what wasn't, and
+  anything that needs a backend restart or an ADR.

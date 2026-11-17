@@ -17,6 +17,25 @@ Docker/Redis (infra).
 
 ## Status
 
-Module 01 — Customer Identity, Registration & Authentication: requirements
-and technical design complete, implementation starting. See
-[`docs/modules/customer-identity/`](docs/modules/customer-identity/).
+Scope per ADR-0018:
+- Module 01 (Customer & Login): done.
+- Module 02 (Banking): completing.
+- Next: Module 03 (Cards, Loans, Deposits), then Module 06 (Admin, for
+  Modules 01–03).
+
+See the module table in
+[`docs/architecture/00-overview.md`](docs/architecture/00-overview.md).
+How it's built: [`docs/ai-assisted-development.md`](docs/ai-assisted-development.md).
+Changes: [`CHANGELOG.md`](CHANGELOG.md).
+
+## Running locally
+
+```powershell
+# backend (needs PostgreSQL per backend/.env)
+cd backend; npx prisma migrate deploy; npm run build; npm run start:prod   # :3001
+# frontend
+cd frontend; npm run build; npm run start                                  # :3000
+```
+
+Sandbox codes (email/mobile verification and payment OTPs) are shown on
+screen. Admin sign-in is at `/admin/login` (name only in Phase 1).
