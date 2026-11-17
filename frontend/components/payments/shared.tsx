@@ -199,6 +199,7 @@ export function LimitBar({ used, total }: { used: number; total: number }) {
 
 function arrivalText(r: Receipt) {
   if (r.kind === "BILL") return `Your ${r.payeeName} bill is paid.`;
+  if (r.kind === "CARD_BILL") return `Your ${r.payeeName} bill is paid. Your available credit goes up straight away.`;
   if (r.mode === "INTERNAL" || r.status === "SUCCESS") return `${r.payeeName} will receive it within seconds.`;
   return `${r.payeeName} will receive it usually within a minute (sandbox).`;
 }

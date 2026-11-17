@@ -12,6 +12,7 @@ import { BANK_PHONE } from "@/components/shell/customer-shell";
 import { CallUsNote, InOutChart, Money, StatusPill } from "@/components/banking/ui";
 import { Button } from "@/components/ui/button";
 import { rate, TYPE_LABEL } from "@/components/banking/activity-list";
+import { ProductWidgets } from "@/components/products/dashboard-widgets";
 
 function greeting() {
   const h = Number(new Date().toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }));
@@ -30,7 +31,7 @@ const QUICK = [
   { href: "/beneficiaries", label: "Add a person", icon: UserPlus },
   { href: "/statements", label: "Get statement", icon: FileText },
   { href: "/loans", label: "Apply for loan", icon: Banknote },
-  { href: "/deposits", label: "Open a deposit", icon: Landmark },
+  { href: "/deposits/new", label: "Open a deposit", icon: Landmark },
 ];
 
 export default function DashboardPage() {
@@ -207,6 +208,8 @@ function StandardHome({ overview }: { overview: Overview }) {
         </section>
         <ComingUp overview={overview} />
       </div>
+
+      <ProductWidgets />
     </>
   );
 }
@@ -300,18 +303,40 @@ function ComingUp({ overview, plain = false }: { overview: Overview; plain?: boo
           )}
           <ul className="mt-3 space-y-3">
             {items.map((c, i) => {
-              const d = new Date(c.date);
+              // Date-only values ("2026-11-20") are IST business dates (TD §1).
+              const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(c.date) ? `${c.date}T00:00:00+05:30` : c.date);
+              const day = d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
+              // Only items taken automatically say so; the card bill must be paid by the customer (ADR-0025 §6).
               return plain ? (
-                <li key={i} className="text-body text-ink-900">
-                  On {d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" })}: {c.title} <Money paise={c.amountPaise} whole /> will be paid automatically.
+                <li key={i} className="text-body text-ink-900" data-testid="coming-up-item">
+                  {c.autoPay !== false ? (
+                    <>
+                      On {day}: {c.title} <Money paise={c.amountPaise} whole /> will be paid automatically.
+                    </>
+                  ) : (
+                    <>
+                      Please pay {c.title} <Money paise={c.amountPaise} whole /> by {day}.
+                    </>
+                  )}
                 </li>
               ) : (
-                <li key={i} className="flex items-center gap-3">
+                <li key={i} className="flex items-center gap-3" data-testid="coming-up-item">
                   <span className="w-12 shrink-0 rounded-control bg-canvas py-1 text-center leading-tight">
                     <span className="block text-overline text-body-secondary uppercase">{d.toLocaleDateString("en-IN", { month: "short", timeZone: "Asia/Kolkata" })}</span>
                     <span className="block text-body font-semibold text-ink-900">{d.toLocaleDateString("en-IN", { day: "2-digit", timeZone: "Asia/Kolkata" })}</span>
                   </span>
-                  <span className="flex-1 text-small text-ink-900">{c.title}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-small text-ink-900 break-words">{c.title}</span>
+                    <span className="block text-overline font-normal text-body-secondary">
+                      {c.autoPay !== false ? (
+                        "Taken automatically"
+                      ) : (
+                        <Link href="/cards" className="font-semibold text-royal-blue hover:underline">
+                          You pay this · Pay now
+                        </Link>
+                      )}
+                    </span>
+                  </span>
                   <Money paise={c.amountPaise} whole className="text-small font-semibold text-ink-900" />
                 </li>
               );

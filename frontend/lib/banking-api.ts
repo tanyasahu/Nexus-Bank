@@ -68,11 +68,26 @@ export interface Overview {
     age: number | null;
     rm: { name: string; phone: string; initials: string } | null;
   };
-  totals: { totalBalancePaise: number; changeThisMonthPaise: number };
+  /**
+   * Module 03 (TD §9.2 item 8): totalBalance/changeThisMonth are bank accounts
+   * only; depositsPaise = ACTIVE FD/RD balances; relationshipValuePaise =
+   * bank + deposits. Credit-card balances are never counted.
+   */
+  totals: { totalBalancePaise: number; changeThisMonthPaise: number; depositsPaise: number; relationshipValuePaise: number };
   accounts: AccountSummary[];
   recent: ActivityItem[];
-  comingUp: { kind: "SCHEDULED"; title: string; amountPaise: number; date: string }[];
+  /** Merged 30-day list: Module 02 schedules + Module 03 EMIs, RD instalments and card bill (TD §5.1, §9.2 item 9). */
+  comingUp: ComingUpItem[];
   unreadAlerts: number;
+}
+
+export interface ComingUpItem {
+  kind: "SCHEDULED" | "EMI" | "CARD_BILL" | "RD_INSTALMENT";
+  title: string;
+  amountPaise: number;
+  date: string;
+  /** true: taken automatically (scheduled transfers, EMIs, RD instalments). false: the customer must pay (card bill). */
+  autoPay: boolean;
 }
 
 export interface Insights {
@@ -110,7 +125,9 @@ export type PaymentRequest =
   | { kind: "TRANSFER"; fromAccountId: string; beneficiaryId: string; mode: "INTERNAL" | "NEFT" | "IMPS" | "RTGS"; amountPaise: number; remarks?: string }
   | { kind: "TRANSFER"; fromAccountId: string; toOwnAccountId: string; amountPaise: number; remarks?: string }
   | { kind: "UPI"; fromAccountId: string; upiId: string; amountPaise: number; remarks?: string }
-  | { kind: "BILL"; fromAccountId: string; billerId: string; consumerNumber: string; amountPaise: number };
+  | { kind: "BILL"; fromAccountId: string; billerId: string; consumerNumber: string; amountPaise: number }
+  /** Module 03 card bill (TD §5.2, §9.3): own credit card only; not counted in the daily limit. */
+  | { kind: "CARD_BILL"; fromAccountId: string; cardId: string; amountPaise: number };
 
 export interface Quote {
   mode: PaymentMode;
@@ -134,7 +151,7 @@ export interface PaymentCreated extends OtpChallenge {
 
 export interface Receipt {
   paymentId: string;
-  kind: "TRANSFER" | "UPI" | "BILL";
+  kind: "TRANSFER" | "UPI" | "BILL" | "CARD_BILL";
   status: PaymentStatus;
   reference: string;
   utr: string | null;
@@ -202,7 +219,7 @@ const qs = (params: Record<string, string | number | undefined>) => {
 };
 
 /** Downloads a file response (statement, receipt) via a temporary link. */
-async function download(path: string, fallbackName: string) {
+export async function download(path: string, fallbackName: string) {
   const res = await fetch(`${API_URL}${path}`, { credentials: "include" });
   if (!res.ok) {
     const body = await res.json().catch(() => undefined);

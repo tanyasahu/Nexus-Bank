@@ -224,8 +224,8 @@ export function OtpStep({
   );
 }
 
-/** Nav items for Module 03 (cards, loans, deposits — ADR-0018). */
-export function ComingLater({ title, module = "Module 03" }: { title: string; module?: string }) {
+/** Placeholder for a nav item whose module is not built yet (ADR-0018). */
+export function ComingLater({ title, module = "a later module" }: { title: string; module?: string }) {
   return (
     <div>
       <PageHeader title={title} />

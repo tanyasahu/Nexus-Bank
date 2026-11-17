@@ -123,10 +123,26 @@ export default function AccountsPage() {
         </div>
       )}
 
-      <section aria-label="Relationship summary" className="grid gap-4 sm:grid-cols-2">
+      <section aria-label="Relationship summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-card border border-border bg-white p-5 shadow-e1">
           <p className="text-small text-body-secondary">Total relationship value</p>
-          <p className="text-h2 font-semibold text-ink-900 mt-1"><Money paise={totals.totalBalancePaise} whole /></p>
+          {/* Bank balances + deposits; credit cards never count (TD §9.2 item 8). Fallback for a pre-Module-03 backend. */}
+          <p className="text-h2 font-semibold text-ink-900 mt-1" data-testid="relationship-value">
+            <Money paise={totals.relationshipValuePaise ?? totals.totalBalancePaise} whole />
+          </p>
+        </div>
+        <div className="rounded-card border border-border bg-white p-5 shadow-e1">
+          <p className="text-small text-body-secondary">Deposits (FD + RD)</p>
+          <p className="text-h2 font-semibold text-ink-900 mt-1" data-testid="deposits-total">
+            <Money paise={totals.depositsPaise ?? 0} whole />
+          </p>
+          <Link href="/deposits" className="text-small font-semibold text-royal-blue hover:underline">
+            View deposits
+          </Link>
+        </div>
+        <div className="rounded-card border border-dashed border-border bg-white p-5">
+          <p className="text-small text-body-secondary">Investments</p>
+          <p className="text-body font-medium text-ink-700 mt-1">Coming in a later module</p>
         </div>
         <div className="rounded-card border border-border bg-white p-5 shadow-e1">
           <p className="text-small text-body-secondary">Relationship tier</p>
