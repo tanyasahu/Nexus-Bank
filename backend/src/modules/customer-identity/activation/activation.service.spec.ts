@@ -78,9 +78,36 @@ describe('ActivationService.recompute (integration-shaped unit test with mocked 
       },
     } as any;
     const audit = { write: jest.fn().mockResolvedValue(undefined) } as any;
-    const service = new ActivationService(prisma, audit);
-    return { service, prisma, audit, updateMock };
+    const events = { emitAsync: jest.fn().mockResolvedValue([]) } as any;
+    const service = new ActivationService(prisma, audit, events);
+    return { service, prisma, audit, updateMock, events };
   }
+
+  it('announces customer.activated when activation flips to true, so banking can open the account (ADR-0011)', async () => {
+    const { service, events } = buildService({
+      emailVerified: true,
+      mobileVerified: true,
+      kycStatus: KycStatus.APPROVED,
+      activated: false,
+    });
+
+    await service.recompute('customer-1');
+
+    expect(events.emitAsync).toHaveBeenCalledWith('customer.activated', { customerId: 'customer-1' });
+  });
+
+  it('does not announce activation when nothing changed', async () => {
+    const { service, events } = buildService({
+      emailVerified: true,
+      mobileVerified: true,
+      kycStatus: KycStatus.APPROVED,
+      activated: true,
+    });
+
+    await service.recompute('customer-1');
+
+    expect(events.emitAsync).not.toHaveBeenCalled();
+  });
 
   it('writes an ACTIVATION_CHANGED audit entry only when activated actually flips', async () => {
     const { service, audit } = buildService({

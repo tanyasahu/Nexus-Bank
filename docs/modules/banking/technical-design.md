@@ -220,6 +220,10 @@ POST /banking/payments/quote { kind, mode?, beneficiaryId?, upiId?, amountPaise 
      → { mode, amountPaise, feePaise, totalPaise, payeeName, warnings: string[] }   (422 on rule failure)
 POST /banking/payments  [Idempotency-Key]
      { kind: "TRANSFER", fromAccountId, beneficiaryId, mode, amountPaise, remarks? }
+   | { kind: "TRANSFER", fromAccountId, toOwnAccountId, amountPaise, remarks? }
+       // own-account transfer: mode INTERNAL, no fee, not counted toward the daily limit,
+       // no new-payee cap (moving your own money isn't "sending"). Added so customers can
+       // fund extra accounts (ADR-0016 §3); beneficiaries can't be your own accounts.
    | { kind: "UPI", fromAccountId, upiId, amountPaise, remarks? }
    | { kind: "BILL", fromAccountId, billerId, consumerNumber, amountPaise }
      → { paymentId, status: "AWAITING_OTP", otpExpiresAt, devOtp }   (devOtp: sandbox only)

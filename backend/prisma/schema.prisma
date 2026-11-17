@@ -11,23 +11,34 @@ datasource db {
 }
 
 model Customer {
-  id               String    @id @default(uuid())
-  authIdentityId   String    @unique // Keycloak user id (sub claim) — ADR-0001
-  email            String    @unique
-  mobile           String    @unique
+  id               String               @id @default(uuid())
+  authIdentityId   String               @unique // Keycloak user id (sub claim) — ADR-0001
+  email            String               @unique
+  mobile           String               @unique
   firstName        String
   lastName         String
   passwordHash     String? // Phase 1 stand-in while KeycloakService is stubbed; see auth/keycloak.service.ts
-  emailVerified    Boolean   @default(false)
-  mobileVerified   Boolean   @default(false)
-  kycStatus        KycStatus @default(NOT_STARTED)
-  activated        Boolean   @default(false) // derived — ONLY written by activation.service.ts (ADR-0002, ADR-0003)
+  emailVerified    Boolean              @default(false)
+  mobileVerified   Boolean              @default(false)
+  kycStatus        KycStatus            @default(NOT_STARTED)
+  activated        Boolean              @default(false) // derived — ONLY written by activation.service.ts (ADR-0002, ADR-0003)
   registrationStep String? // last completed draft step, null once fully registered (ADR-0006 autosave)
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  customerNumber   String?              @unique // "NX" + 8 digits, assigned at activation (Module 02)
+  upiId            String?              @unique // "<first><last><n>@nxbk" (ADR-0016)
+  rmId             String?
+  rm               RelationshipManager? @relation(fields: [rmId], references: [id])
+  comfortMode      Boolean              @default(false) // ADR-0013
+  comfortPrompted  Boolean              @default(false)
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
 
-  kycSubmissions KycSubmission[]
-  auditEntries   AuditLogEntry[]
+  kycSubmissions     KycSubmission[]
+  auditEntries       AuditLogEntry[]
+  accounts           Account[]
+  beneficiaries      Beneficiary[]
+  payments           Payment[]
+  scheduledTransfers ScheduledTransfer[]
+  notifications      Notification[]
 
   @@map("customers")
 }
@@ -81,4 +92,275 @@ enum ActorType {
   CUSTOMER
   ADMIN
   SYSTEM
+}
+
+// ---------------------------------------------------------------------------
+// Module 02 — Banking. See docs/modules/banking/technical-design.md §2.
+// Money is integer paise (BigInt) everywhere — ADR-0014.
+// ---------------------------------------------------------------------------
+
+model RelationshipManager {
+  id        String     @id @default(uuid())
+  name      String
+  phone     String
+  email     String
+  initials  String
+  customers Customer[]
+
+  @@map("relationship_managers")
+}
+
+enum AccountType {
+  SAVINGS
+  CURRENT
+  SALARY
+  SYSTEM
+}
+
+enum AccountStatus {
+  ACTIVE
+  CLOSED
+}
+
+model Account {
+  id                  String        @id @default(uuid())
+  customerId          String?
+  customer            Customer?     @relation(fields: [customerId], references: [id])
+  accountNumber       String        @unique
+  ifsc                String        @default("NXBK0000123")
+  branch              String        @default("Koramangala, Bengaluru")
+  type                AccountType
+  status              AccountStatus @default(ACTIVE)
+  isPrimary           Boolean       @default(false)
+  systemCode          String?       @unique
+  // Cached balance — written ONLY by LedgerService, in the same transaction as
+  // the postings (ADR-0014). Never update it anywhere else.
+  balancePaise        BigInt        @default(0)
+  overdraftLimitPaise BigInt        @default(0)
+  holdPaise           BigInt        @default(0)
+  interestRateBps     Int           @default(0)
+  accruedMilliPaise   BigInt        @default(0)
+  lastAccruedOn       DateTime?
+  openedAt            DateTime      @default(now())
+
+  postings LedgerPosting[]
+
+  @@index([customerId])
+  @@map("accounts")
+}
+
+enum JournalType {
+  OPENING
+  SAMPLE
+  TRANSFER
+  UPI
+  BILL
+  INTEREST
+  SETTLEMENT
+  REVERSAL
+}
+
+model JournalEntry {
+  id          String          @id @default(uuid())
+  reference   String          @unique
+  type        JournalType
+  description String
+  category    String?
+  valueDate   DateTime
+  createdAt   DateTime        @default(now())
+  postings    LedgerPosting[]
+
+  @@map("journal_entries")
+}
+
+// Immutable (ADR-0014): no update/delete anywhere. Corrections are reversals.
+model LedgerPosting {
+  id                String       @id @default(uuid())
+  journalEntryId    String
+  journalEntry      JournalEntry @relation(fields: [journalEntryId], references: [id])
+  accountId         String
+  account           Account      @relation(fields: [accountId], references: [id])
+  amountPaise       BigInt
+  balanceAfterPaise BigInt
+  narration         String
+  valueDate         DateTime
+  createdAt         DateTime     @default(now())
+
+  @@index([accountId, valueDate])
+  @@map("ledger_postings")
+}
+
+enum BeneficiaryKind {
+  INTERNAL
+  EXTERNAL
+}
+
+model Beneficiary {
+  id                String          @id @default(uuid())
+  customerId        String
+  customer          Customer        @relation(fields: [customerId], references: [id])
+  name              String
+  nickname          String?
+  accountNumber     String
+  ifsc              String
+  bankName          String
+  kind              BeneficiaryKind
+  internalAccountId String?
+  createdAt         DateTime        @default(now())
+  deletedAt         DateTime?
+
+  @@index([customerId])
+  @@map("beneficiaries")
+}
+
+model Biller {
+  id            String @id
+  name          String
+  category      String
+  consumerLabel String
+
+  @@map("billers")
+}
+
+enum OtpPurpose {
+  PAYMENT
+  SCHEDULE
+}
+
+model OtpChallenge {
+  id         String     @id @default(uuid())
+  customerId String
+  purpose    OtpPurpose
+  targetId   String
+  otpHash    String
+  expiresAt  DateTime
+  attempts   Int        @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([targetId])
+  @@map("otp_challenges")
+}
+
+enum PaymentKind {
+  TRANSFER
+  UPI
+  BILL
+}
+
+enum PaymentMode {
+  INTERNAL
+  NEFT
+  IMPS
+  RTGS
+  UPI
+  BILLPAY
+}
+
+enum PaymentStatus {
+  AWAITING_OTP
+  PROCESSING
+  SUCCESS
+  FAILED
+}
+
+model Payment {
+  id                  String        @id @default(uuid())
+  customerId          String
+  customer            Customer      @relation(fields: [customerId], references: [id])
+  fromAccountId       String
+  kind                PaymentKind
+  mode                PaymentMode
+  beneficiaryId       String?
+  toAccountId         String?
+  payeeName           String
+  upiId               String?
+  billerId            String?
+  consumerNumber      String?
+  amountPaise         BigInt
+  feePaise            BigInt        @default(0)
+  remarks             String?
+  category            String?
+  status              PaymentStatus
+  failureCode         String?
+  reference           String        @unique
+  utr                 String?
+  journalEntryId      String?
+  scheduledTransferId String?
+  idempotencyKey      String
+  createdAt           DateTime      @default(now())
+  completedAt         DateTime?
+
+  @@unique([customerId, idempotencyKey])
+  @@index([customerId, createdAt])
+  @@map("payments")
+}
+
+enum ScheduleFrequency {
+  ONCE
+  MONTHLY
+  QUARTERLY
+}
+
+enum ScheduleStatus {
+  AWAITING_OTP
+  ACTIVE
+  PAUSED
+  CANCELLED
+  COMPLETED
+}
+
+model ScheduledTransfer {
+  id             String            @id @default(uuid())
+  customerId     String
+  customer       Customer          @relation(fields: [customerId], references: [id])
+  fromAccountId  String
+  beneficiaryId  String
+  amountPaise    BigInt
+  mode           PaymentMode
+  remarks        String?
+  frequency      ScheduleFrequency
+  dayOfMonth     Int
+  nextRunAt      DateTime
+  runsTotal      Int?
+  runsDone       Int               @default(0)
+  status         ScheduleStatus
+  idempotencyKey String
+  createdAt      DateTime          @default(now())
+
+  @@unique([customerId, idempotencyKey])
+  @@map("scheduled_transfers")
+}
+
+model Notification {
+  id         String    @id @default(uuid())
+  customerId String
+  customer   Customer  @relation(fields: [customerId], references: [id])
+  title      String
+  body       String
+  kind       String
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([customerId, createdAt])
+  @@map("notifications")
+}
+
+model IdempotencyRecord {
+  id           String   @id @default(uuid())
+  customerId   String
+  key          String
+  route        String
+  responseJson Json
+  createdAt    DateTime @default(now())
+
+  @@unique([customerId, key, route])
+  @@map("idempotency_records")
+}
+
+model SandboxClockState {
+  id       Int    @id @default(1)
+  offsetMs BigInt @default(0)
+
+  @@map("sandbox_clock_state")
 }

@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ActorType, Customer, KycStatus } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -14,9 +15,12 @@ import { AuditService } from '../audit/audit.service';
  */
 @Injectable()
 export class ActivationService {
+  private readonly logger = new Logger(ActivationService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly events: EventEmitter2,
   ) {}
 
   /** Pure function form, used directly by unit tests — no I/O. */
@@ -54,6 +58,14 @@ export class ActivationService {
         action: 'ACTIVATION_CHANGED',
         metadata: { to: nowActivated },
       });
+    }
+
+    if (nowActivated && !wasActivated) {
+      // Banking opens the sandbox account on this event (ADR-0011). A failing
+      // listener must not undo activation — banking self-heals on next access.
+      await this.events
+        .emitAsync('customer.activated', { customerId })
+        .catch((err) => this.logger.error(`customer.activated listener failed for ${customerId}`, err));
     }
 
     return updated;
