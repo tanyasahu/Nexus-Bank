@@ -60,6 +60,14 @@ start of every future session, so it must stay scannable.
   against a live database. Type-checking and unit tests passing is not
   sufficient evidence the system works end-to-end.
 
+## Branching (ADR-0017)
+
+Never commit directly to `main`; it must stay green. Work on
+`module/<nn>-<slug>`, `fix/<slug>`, `docs/<slug>` or `chore/<slug>`
+branches cut from `main`, merge with `--no-ff` (module branches only after
+done-criteria + owner check-in), tag finished modules `module-NN`, and
+delete merged branches.
+
 ## Secrets (ADR-0009)
 
 Never commit `.env`/`.env.local`/anything with a real credential — only
