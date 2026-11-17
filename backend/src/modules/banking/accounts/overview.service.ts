@@ -131,6 +131,9 @@ export class OverviewService {
       amountPaise: toNum(s.amountPaise)!,
       date: s.nextRunAt.toISOString(),
       autoPay: true,
+      cardId: null,
+      loanId: null,
+      depositId: null,
     }));
     for (const provider of this.comingUpProviders.list()) {
       items.push(...(await provider.comingUp(customerId, from, to)));

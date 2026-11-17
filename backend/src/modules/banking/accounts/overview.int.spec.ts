@@ -40,6 +40,9 @@ const overview = async (c: TestCustomer) => {
 };
 
 const RUPEE = 100n;
+const CARD_ID = randomUUID();
+const LOAN_ID = randomUUID();
+const DEPOSIT_ID = randomUUID();
 
 describe('Overview totals (TD §9.2 item 8)', () => {
   it('opening an FD from savings: totalBalance drops, deposits rise, relationship value and tier unchanged, changeThisMonth shows the drop', async () => {
@@ -112,9 +115,9 @@ describe('Overview comingUp (TD §5.1, §9.2 item 9)', () => {
         if (customerId !== c.id) return [];
         asked.push([customerId, from, to]);
         return [
-          { kind: 'CARD_BILL', title: 'Signature Credit Card bill', amountPaise: 250_000, date: day(2), autoPay: false },
-          { kind: 'EMI', title: 'Personal Loan EMI', amountPaise: 1_949_900, date: day(0), autoPay: true },
-          { kind: 'RD_INSTALMENT', title: 'RD instalment', amountPaise: 500_000, date: day(31), autoPay: true }, // outside
+          { kind: 'CARD_BILL', title: 'Signature Credit Card bill', amountPaise: 250_000, date: day(2), autoPay: false, cardId: CARD_ID, loanId: null, depositId: null },
+          { kind: 'EMI', title: 'Personal Loan EMI', amountPaise: 1_949_900, date: day(0), autoPay: true, cardId: null, loanId: LOAN_ID, depositId: null },
+          { kind: 'RD_INSTALMENT', title: 'RD instalment', amountPaise: 500_000, date: day(31), autoPay: true, cardId: null, loanId: null, depositId: DEPOSIT_ID }, // outside
         ];
       },
     };
@@ -133,7 +136,10 @@ describe('Overview comingUp (TD §5.1, §9.2 item 9)', () => {
       ['SCHEDULED', day(21), true],
       ['SCHEDULED', day(29), true],
     ]);
-    expect(o.comingUp[1]).toEqual({ kind: 'SCHEDULED', title: 'Transfer to payee', amountPaise: 1_001, date: runAt(1).toISOString(), autoPay: true });
+    expect(o.comingUp[1]).toEqual({ kind: 'SCHEDULED', title: 'Transfer to payee', amountPaise: 1_001, date: runAt(1).toISOString(), autoPay: true, cardId: null, loanId: null, depositId: null });
+    // Provider items pass through unchanged, deep-link ids included (TD §5.1 revision b).
+    expect(o.comingUp[0]).toMatchObject({ kind: 'EMI', loanId: LOAN_ID, cardId: null, depositId: null });
+    expect(o.comingUp[2]).toMatchObject({ kind: 'CARD_BILL', cardId: CARD_ID, loanId: null, depositId: null });
   });
 });
 

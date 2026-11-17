@@ -48,6 +48,10 @@ export interface ComingUpItem {
   /** Module 03 items: IST business date "YYYY-MM-DD". SCHEDULED items: the run's ISO timestamp (Module 02, unchanged). */
   date: string;
   autoPay: boolean;
+  /** Deep-link target (TD §5.1 revision b); all null for SCHEDULED. */
+  cardId: string | null;
+  loanId: string | null;
+  depositId: string | null;
 }
 
 export interface ComingUpProvider {
