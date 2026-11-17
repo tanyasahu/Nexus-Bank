@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { JournalType } from '@prisma/client';
+import { ActorType, JournalType } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { AuditService } from '../../customer-identity/audit/audit.service';
 import { BankingBootstrapService, SYSTEM } from '../bootstrap/banking-bootstrap.service';
 import { accrueMilliPaise, quarterEndOnOrAfter } from '../common/banking-rules';
 import { LedgerService } from '../ledger/ledger.service';
@@ -23,6 +24,7 @@ export class InterestService {
     private readonly bootstrap: BankingBootstrapService,
     private readonly notifications: NotificationsService,
     private readonly clock: SandboxClock,
+    private readonly audit: AuditService,
   ) {}
 
   async run() {
@@ -45,7 +47,7 @@ export class InterestService {
           const credit = accrued / 1000n;
           accrued -= credit * 1000n;
           if (credit > 0n) {
-            await this.ledger.post({
+            const entry = await this.ledger.post({
               type: JournalType.INTEREST,
               description: 'Savings interest',
               valueDate: quarterEnd,
@@ -55,6 +57,18 @@ export class InterestService {
               ],
             });
             balance += credit;
+            await this.audit.write({
+              customerId: a.customerId,
+              actorType: ActorType.SYSTEM,
+              action: 'INTEREST_CREDITED',
+              metadata: {
+                accountId: a.id,
+                journalEntryId: entry.id,
+                amountPaise: credit.toString(),
+                rateBps: a.interestRateBps,
+                quarterEnd: quarterEnd.toISOString().slice(0, 10),
+              },
+            });
             if (a.customerId) {
               await this.notifications.notify(a.customerId, 'INTEREST', 'Interest credited', `₹${(Number(credit) / 100).toLocaleString('en-IN')} interest added to your savings account.`);
             }

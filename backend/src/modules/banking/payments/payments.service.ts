@@ -1,5 +1,5 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { ActorType, JournalType, Payment, PaymentMode, Prisma } from '@prisma/client';
+import { ActorType, JournalType, Payment, PaymentMode, Prisma, ScheduledTransfer } from '@prisma/client';
 import PDFDocument from 'pdfkit';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../customer-identity/audit/audit.service';
@@ -356,7 +356,7 @@ export class PaymentsService {
       p.customerId,
       'PAYMENT',
       p.status === 'SUCCESS' ? `Money sent to ${p.payeeName}` : `Sending ${rupees} to ${p.payeeName}`,
-      p.status === 'SUCCESS' ? `${rupees} sent. Ref ${p.reference}.` : `${rupees} is on its way. It will reach in about 30 minutes.`,
+      p.status === 'SUCCESS' ? `${rupees} sent. Ref ${p.reference}.` : `${rupees} is on its way. It should reach in about a minute (sandbox).`,
     );
     if (p.toAccountId && p.status === 'SUCCESS' && p.beneficiaryId !== null) {
       const to = await this.prisma.account.findUnique({ where: { id: p.toAccountId } });
@@ -394,6 +394,55 @@ export class PaymentsService {
     });
   }
 
+  /**
+   * A scheduled run that was refused before a payment row existed (limit,
+   * balance, removed payee): persist it as FAILED so it shows in history as
+   * "didn't go — not taken" (no money moved), and audit it. Idempotent on the
+   * run key, like the run itself.
+   */
+  async recordFailedRun(s: ScheduledTransfer, runKey: string, code: string, message: string) {
+    const existing = await this.prisma.payment.findUnique({ where: { customerId_idempotencyKey: { customerId: s.customerId, idempotencyKey: runKey } } });
+    if (existing) return existing;
+    const b = await this.prisma.beneficiary.findUnique({ where: { id: s.beneficiaryId } });
+    let payment: Payment;
+    try {
+      payment = await this.prisma.payment.create({
+        data: {
+          customerId: s.customerId,
+          fromAccountId: s.fromAccountId,
+          kind: 'TRANSFER',
+          mode: s.mode,
+          beneficiaryId: s.beneficiaryId,
+          toAccountId: b?.internalAccountId ?? null,
+          payeeName: b ? b.nickname || b.name : 'Removed payee',
+          amountPaise: s.amountPaise,
+          remarks: s.remarks,
+          category: 'Transfers',
+          status: 'FAILED',
+          failureCode: code,
+          reference: newReference(this.clock.now()),
+          scheduledTransferId: s.id,
+          idempotencyKey: runKey,
+          createdAt: this.clock.now(),
+          completedAt: this.clock.now(),
+        },
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        return this.prisma.payment.findUniqueOrThrow({ where: { customerId_idempotencyKey: { customerId: s.customerId, idempotencyKey: runKey } } });
+      }
+      throw e;
+    }
+    await this.audit.write({
+      customerId: s.customerId,
+      actorType: ActorType.SYSTEM,
+      action: 'PAYMENT_FAILED',
+      reason: code,
+      metadata: { paymentId: payment.id, scheduleId: s.id, runKey, message },
+    });
+    return payment;
+  }
+
   /** Simulated rail settlement: external payments become SUCCESS after a short delay. */
   async settleProcessing() {
     const due = new Date(this.clock.now().getTime() - SETTLEMENT_DELAY_MS);
@@ -404,6 +453,12 @@ export class PaymentsService {
         data: { status: 'SUCCESS', completedAt: this.clock.now() },
       });
       if (updated.count) {
+        await this.audit.write({
+          customerId: p.customerId,
+          actorType: ActorType.SYSTEM,
+          action: 'PAYMENT_SETTLED',
+          metadata: { paymentId: p.id, from: 'PROCESSING', to: 'SUCCESS', mode: p.mode, amountPaise: p.amountPaise.toString(), utr: p.utr },
+        });
         await this.notifications.notify(p.customerId, 'PAYMENT', `Money reached ${p.payeeName}`, `₹${(Number(p.amountPaise) / 100).toLocaleString('en-IN')} reached ${p.payeeName}. Ref ${p.reference}.`);
       }
     }

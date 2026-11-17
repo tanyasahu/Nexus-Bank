@@ -3,14 +3,24 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { formatDate, formatINR, newIdempotencyKey, parseRupeesToPaise } from "@/lib/money";
-import { banking, type Beneficiary, type OtpChallenge, type Schedule } from "@/lib/banking-api";
+import { banking, failureText, type Beneficiary, type OtpChallenge, type Schedule } from "@/lib/banking-api";
 import { useBanking } from "@/components/shell/banking-context";
-import { Money, OtpStep } from "@/components/banking/ui";
+import { CallUsNote, Money, OtpStep } from "@/components/banking/ui";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AccountPicker, ErrorText, errorMessage, modeLabel, todayIst } from "./shared";
+import {
+  AccountPicker,
+  COMFORT_CONFIRM_PAISE,
+  ConfirmTwice,
+  ErrorText,
+  FIRST_PAYMENT_WARNING,
+  Warning,
+  errorMessage,
+  earliestScheduleDate,
+  modeLabel,
+} from "./shared";
 
 const ordinal = (n: number) => {
   const s = ["th", "st", "nd", "rd"];
@@ -147,7 +157,7 @@ export function ScheduleCard({ s, onChange }: { s: Schedule; onChange: (s: Sched
 }
 
 export function ScheduleForm({ onDone }: { onDone: (s: Schedule) => void }) {
-  const { overview } = useBanking();
+  const { overview, comfort } = useBanking();
   const accounts = overview.accounts.filter((a) => a.status === "ACTIVE");
   const [bens, setBens] = useState<Beneficiary[]>([]);
   const [benId, setBenId] = useState("");
@@ -155,13 +165,15 @@ export function ScheduleForm({ onDone }: { onDone: (s: Schedule) => void }) {
   const [mode, setMode] = useState<"NEFT" | "IMPS" | "RTGS">("NEFT");
   const [amount, setAmount] = useState("");
   const [frequency, setFrequency] = useState<Schedule["frequency"]>("MONTHLY");
-  const [startDate, setStartDate] = useState(todayIst());
+  const [startDate, setStartDate] = useState(earliestScheduleDate());
   const [endless, setEndless] = useState(false);
   const [runs, setRuns] = useState("12");
   const [remarks, setRemarks] = useState("");
   const [challenge, setChallenge] = useState<(OtpChallenge & { scheduleId: string }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [confirmLarge, setConfirmLarge] = useState(false);
   const keyRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -176,20 +188,25 @@ export function ScheduleForm({ onDone }: { onDone: (s: Schedule) => void }) {
 
   const ben = bens.find((b) => b.id === benId);
   const internal = ben?.kind === "INTERNAL";
+  const amountPaise = parseRupeesToPaise(amount);
+  // Comfort safeguards (BR §2.11): second confirmation above ₹50,000; warn on a new payee.
+  const needsConfirm = comfort && (amountPaise ?? 0) > COMFORT_CONFIRM_PAISE;
+  const newPayee = !!ben?.coolingUntil && new Date(ben.coolingUntil) > new Date();
 
   // Any edit to the form makes it a different schedule request.
   const touch = <T,>(set: (v: T) => void) => (v: T) => {
     keyRef.current = null;
+    setConfirmLarge(false);
     set(v);
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const amountPaise = parseRupeesToPaise(amount);
     if (!ben) return setError("Choose who to pay.");
     if (!amountPaise) return setError("Enter an amount, like 25000.");
-    if (startDate < todayIst()) return setError("The start date can’t be in the past.");
+    if (needsConfirm && !confirmLarge) return setError("Please tick the box to confirm this amount.");
+    if (startDate < earliestScheduleDate()) return setError("Choose a start date from today onwards. Transfers run at 9 am, so after 9 am the earliest is tomorrow.");
     const runsTotal = frequency === "ONCE" ? 1 : endless ? undefined : Number(runs);
     if (runsTotal !== undefined && (!Number.isInteger(runsTotal) || runsTotal < 1)) return setError("Enter how many transfers, like 12.");
     keyRef.current ??= newIdempotencyKey();
@@ -208,6 +225,29 @@ export function ScheduleForm({ onDone }: { onDone: (s: Schedule) => void }) {
     }
   };
 
+  if (failed) {
+    return (
+      <Card className="p-5 space-y-3">
+        <p role="alert" data-testid="schedule-failed" className="rounded-control border border-error/30 bg-[#FBE9E8] p-3 text-body text-error">
+          {failed}
+        </p>
+        <p className="text-small text-body-secondary">No money will be sent. You can set it up again with a new code.</p>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setFailed(null);
+            setChallenge(null);
+            setError(null);
+            keyRef.current = null;
+          }}
+        >
+          Set it up again
+        </Button>
+        <CallUsNote />
+      </Card>
+    );
+  }
+
   if (challenge) {
     return (
       <Card className="p-5 space-y-3">
@@ -218,12 +258,27 @@ export function ScheduleForm({ onDone }: { onDone: (s: Schedule) => void }) {
           submitting={busy}
           error={error}
           submitLabel="Confirm schedule"
-          onResend={() => setError("To get a new code, cancel and set up the schedule again.")}
+          onResend={async () => {
+            setError(null);
+            try {
+              const c = await banking.resendScheduleOtp(challenge.scheduleId);
+              setChallenge({ ...challenge, ...c });
+            } catch (err) {
+              setError(errorMessage(err));
+            }
+          }}
           onSubmit={async (otp) => {
+            if (busy) return;
             setBusy(true);
             setError(null);
             try {
-              onDone(await banking.confirmSchedule(challenge.scheduleId, otp));
+              const s = await banking.confirmSchedule(challenge.scheduleId, otp);
+              if (s.status === "CANCELLED") {
+                const why = s.failureReason ? failureText(s.failureReason) : "authentication failed";
+                setFailed(`Schedule not set up — ${why}.`);
+              } else {
+                onDone(s);
+              }
             } catch (err) {
               setError(errorMessage(err));
             } finally {
@@ -231,6 +286,7 @@ export function ScheduleForm({ onDone }: { onDone: (s: Schedule) => void }) {
             }
           }}
         />
+        <CallUsNote />
       </Card>
     );
   }
@@ -277,7 +333,7 @@ export function ScheduleForm({ onDone }: { onDone: (s: Schedule) => void }) {
         </div>
         <div className="space-y-2">
           <Label htmlFor="sched-start">Schedule date</Label>
-          <Input id="sched-start" type="date" min={todayIst()} value={startDate} onChange={(e) => touch(setStartDate)(e.target.value)} required />
+          <Input id="sched-start" type="date" min={earliestScheduleDate()} value={startDate} onChange={(e) => touch(setStartDate)(e.target.value)} required />
         </div>
         {frequency !== "ONCE" && (
           <div className="space-y-2">
@@ -293,10 +349,13 @@ export function ScheduleForm({ onDone }: { onDone: (s: Schedule) => void }) {
           <Label htmlFor="sched-remarks">Remarks (optional)</Label>
           <Input id="sched-remarks" maxLength={60} value={remarks} onChange={(e) => touch(setRemarks)(e.target.value)} placeholder="e.g. Rent" />
         </div>
+        {comfort && newPayee && <Warning>{FIRST_PAYMENT_WARNING}</Warning>}
+        {needsConfirm && amountPaise && <ConfirmTwice checked={confirmLarge} onChange={setConfirmLarge} amountPaise={amountPaise} />}
         <ErrorText>{error}</ErrorText>
-        <Button type="submit" className="w-full" loading={busy} loadingText="Processing…" disabled={!ben}>
+        <Button type="submit" className="w-full" loading={busy} loadingText="Processing…" disabled={!ben || (needsConfirm && !confirmLarge)}>
           Continue
         </Button>
+        <CallUsNote />
         {ben && parseRupeesToPaise(amount) ? (
           <p className="text-small text-body-secondary">
             {formatINR(parseRupeesToPaise(amount)!)} to {ben.nickname || ben.name}, starting {formatDate(startDate)}.

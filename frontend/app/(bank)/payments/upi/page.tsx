@@ -19,6 +19,8 @@ import {
   SidePanel,
   Stepper,
   SummaryRows,
+  FIRST_PAYMENT_WARNING,
+  Warning,
   accountTypeLabel,
   errorMessage,
   useLimits,
@@ -166,10 +168,11 @@ export default function UpiPage() {
                   ["From", fromAccount ? accountTypeLabel(fromAccount) : ""],
                 ]}
               />
+              {comfort && resolved && !resolved.internal && !quote.warnings.some((w) => /first payment|new person/i.test(w)) && (
+                <Warning>{FIRST_PAYMENT_WARNING}</Warning>
+              )}
               {quote.warnings.map((w) => (
-                <p key={w} className="rounded-control border border-warning/40 bg-[#FEF4E2] p-3 text-small">
-                  {w}
-                </p>
+                <Warning key={w}>{w}</Warning>
               ))}
               {needsConfirm && <ConfirmTwice checked={confirmLarge} onChange={setConfirmLarge} amountPaise={quote.amountPaise} />}
               <ErrorText>{pay.error}</ErrorText>

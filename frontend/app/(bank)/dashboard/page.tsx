@@ -9,7 +9,7 @@ import { formatDate } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useBanking } from "@/components/shell/banking-context";
 import { BANK_PHONE } from "@/components/shell/customer-shell";
-import { InOutChart, Money, StatusPill } from "@/components/banking/ui";
+import { CallUsNote, InOutChart, Money, StatusPill } from "@/components/banking/ui";
 import { Button } from "@/components/ui/button";
 import { rate, TYPE_LABEL } from "@/components/banking/activity-list";
 
@@ -39,6 +39,7 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <ComfortOffer />
       {comfort ? <ComfortHome overview={overview} /> : <StandardHome overview={overview} />}
+      <CallUsNote text="Questions about your money? Call us" />
     </div>
   );
 }
@@ -90,7 +91,7 @@ function HideToggle() {
       type="button"
       aria-pressed={hideAmounts}
       onClick={() => setHideAmounts(!hideAmounts)}
-      className="inline-flex items-center gap-1.5 rounded-pill border border-border bg-white px-3 py-1.5 text-small font-medium text-ink-700"
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-border bg-white px-3 py-1.5 text-small font-medium text-ink-700"
     >
       {hideAmounts ? <Eye className="h-4 w-4" aria-hidden /> : <EyeOff className="h-4 w-4" aria-hidden />}
       {hideAmounts ? "Show amounts" : "Hide amounts"}
@@ -111,7 +112,7 @@ function StandardHome({ overview }: { overview: Overview }) {
     <>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-h1 text-deep-navy">{greeting()}, {customer.firstName}</h1>
+          <h1 className="text-h1 text-deep-navy break-words">{greeting()}, {customer.firstName}</h1>
           <p className="text-small text-body-secondary mt-1">
             {now.toLocaleDateString("en-IN", { weekday: "long", day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })} · All amounts in ₹
           </p>
@@ -177,7 +178,7 @@ function StandardHome({ overview }: { overview: Overview }) {
       <InsightsPanels />
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <section aria-labelledby="recent" className="rounded-card border border-border bg-white p-5 shadow-e1 lg:col-span-2">
+        <section aria-labelledby="recent" className="min-w-0 rounded-card border border-border bg-white p-5 shadow-e1 lg:col-span-2">
           <div className="flex items-center justify-between">
             <h2 id="recent" className="text-h3 text-ink-900">Recent transactions</h2>
             <Link href="/transactions" className="text-small font-semibold text-royal-blue hover:underline">See all</Link>
@@ -193,7 +194,7 @@ function StandardHome({ overview }: { overview: Overview }) {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-body font-medium text-ink-900 truncate">{t.description}</p>
-                    <p className="text-small text-body-secondary">{formatDate(t.date).slice(0, 6)} · {t.narration}</p>
+                    <p className="text-small text-body-secondary truncate">{formatDate(t.date).slice(0, 6)} · {t.narration}</p>
                   </div>
                   <div className="hidden sm:block"><StatusPill status={t.status} /></div>
                   <p className={cn("text-body font-semibold whitespace-nowrap", t.amountPaise > 0 ? "text-success" : "text-ink-900", t.status === "FAILED" && "line-through text-body-secondary")}>
@@ -332,7 +333,7 @@ function ComfortHome({ overview }: { overview: Overview }) {
   return (
     <div className="max-w-2xl space-y-6">
       <div className="flex items-start justify-between gap-3">
-        <h1 className="text-h1 text-deep-navy">{greeting()} {customer.firstName}</h1>
+        <h1 className="min-w-0 text-h1 text-deep-navy break-words">{greeting()} {customer.firstName}</h1>
         <HideToggle />
       </div>
       <section aria-labelledby="money-in" className="rounded-card bg-hero text-white p-6 shadow-e2">

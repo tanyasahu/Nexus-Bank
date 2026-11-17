@@ -17,9 +17,10 @@ export function Money({ paise, sign, whole, className }: { paise: number; sign?:
   return <span className={cn("tabular", className)}>{formatINR(paise, { sign, whole, hide: hideAmounts })}</span>;
 }
 
-/** Status always with words (design system v2 §7), never colour alone. */
+/** Status always with words (design system v2 §7), never colour alone. Plain phrases in comfort mode. */
 export function StatusPill({ status }: { status: ActivityStatus | PaymentStatus }) {
-  const { label, tone } = statusText(status);
+  const { comfort } = useBanking();
+  const { label, tone } = statusText(status, comfort);
   const Icon = tone === "success" ? CheckCircle2 : tone === "failed" ? XCircle : tone === "pending" ? Clock : RotateCcw;
   return (
     <span
@@ -32,7 +33,7 @@ export function StatusPill({ status }: { status: ActivityStatus | PaymentStatus 
       )}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden />
-      {label}
+      <span data-testid="status-pill">{label}</span>
     </span>
   );
 }
@@ -40,8 +41,8 @@ export function StatusPill({ status }: { status: ActivityStatus | PaymentStatus 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: React.ReactNode; actions?: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between mb-6">
-      <div>
-        <h1 className="text-h1 text-deep-navy">{title}</h1>
+      <div className="min-w-0">
+        <h1 className="text-h1 text-deep-navy break-words">{title}</h1>
         {subtitle && <p className="text-small text-body-secondary mt-1">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -223,16 +224,31 @@ export function OtpStep({
   );
 }
 
-/** Nav items for modules built later (ADR-0013 build order). */
-export function ComingLater({ title, module }: { title: string; module: string }) {
+/** Nav items for Module 03 (cards, loans, deposits — ADR-0018). */
+export function ComingLater({ title, module = "Module 03" }: { title: string; module?: string }) {
   return (
     <div>
       <PageHeader title={title} />
       <div className="rounded-card border border-dashed border-border bg-white p-10 text-center space-y-2">
-        <p className="text-h3 text-ink-900">Coming in a later module</p>
+        <p className="text-h3 text-ink-900">Coming in {module}</p>
         <p className="text-small text-body-secondary">
-          {title} is part of {module} in the build plan. Your accounts, payments and transfers are available now.
+          {title} will be added in the next part of the demo. Your accounts, payments and transfers are available now.
         </p>
+      </div>
+    </div>
+  );
+}
+
+/** Services outside this phase of the demo (ADR-0018 reduced Phase 1 scope). */
+export const NOT_IN_DEMO = "This service isn’t available in the demo yet.";
+
+export function NotInThisPhase({ title }: { title: string }) {
+  return (
+    <div>
+      <PageHeader title={title} />
+      <div className="rounded-card border border-dashed border-border bg-white p-10 text-center space-y-2">
+        <p className="text-h3 text-ink-900">{NOT_IN_DEMO}</p>
+        <p className="text-small text-body-secondary">Your accounts, payments and transfers are available now.</p>
       </div>
     </div>
   );

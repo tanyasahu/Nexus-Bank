@@ -62,6 +62,25 @@ export function BankingProvider({ children }: { children: React.ReactNode }) {
     }
   }, [load]);
 
+  // Keep the bell count live: poll every ~30s while the tab is visible, and on returning to it.
+  const loaded = overview !== null;
+  useEffect(() => {
+    if (!loaded) return;
+    const poll = () => {
+      if (document.visibilityState !== "visible") return;
+      banking
+        .notifications()
+        .then(({ unread }) => setOverview((o) => (o && o.unreadAlerts !== unread ? { ...o, unreadAlerts: unread } : o)))
+        .catch(() => undefined);
+    };
+    const t = setInterval(poll, 30_000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", poll);
+    };
+  }, [loaded]);
+
   const setComfort = useCallback(async (on: boolean) => {
     applyComfort(on);
     const prefs = await banking.setPreferences({ comfortMode: on, comfortPrompted: true });

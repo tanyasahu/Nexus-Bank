@@ -187,6 +187,9 @@ PATCH /banking/preferences  { comfortMode?: boolean, comfortPrompted?: boolean }
 AccountSummary = { id, accountNumberMasked: "XXXX XXXX 4821", type, nickname|null, status,
                    isPrimary, balancePaise, availablePaise, overdraftLimitPaise, holdPaise,
                    interestRateBps, ifsc }
+   // nickname: always null in Phase 1 (no account-nickname feature/column yet); kept in the
+   // contract so the UI can render it once added.
+   // interestRateBps: SAVINGS and SALARY 350 (salary is a savings variant), CURRENT 0.
 GET  /banking/accounts                         → AccountSummary[]
 POST /banking/accounts   {type: "SAVINGS"|"CURRENT"|"SALARY"}   [Idempotency-Key]
                                                → AccountSummary          (422 ACCOUNT_LIMIT_REACHED)
@@ -204,7 +207,7 @@ GET  /banking/transactions?accountId&from&to&type&q&page&pageSize → same shape
 ### Beneficiaries
 ```
 Beneficiary = { id, name, nickname|null, accountNumberMasked, ifsc, bankName, kind,
-                coolingUntil|null, remainingCoolingLimitPaise|null }
+                coolingUntil|null, remainingCoolingLimitPaise|null, createdAt }
 GET    /banking/beneficiaries                 → Beneficiary[]
 GET    /banking/beneficiaries/lookup?accountNumber → { name, bankName: "NEXUS BANK" } (internal only; 404 if none)
 POST   /banking/beneficiaries  { kind, name?, nickname?, accountNumber, ifsc? } → Beneficiary
@@ -215,7 +218,7 @@ DELETE /banking/beneficiaries/:id             → 204
 ### Payments (transfer, UPI, bill) — two-step with OTP
 ```
 GET  /banking/limits → { dailyLimitPaise, usedTodayPaise, impsMaxPaise, impsFeePaise, rtgsMinPaise,
-                         newBeneficiaryCapPaise }
+                         newBeneficiaryCapPaise, upiMaxPaise }
 POST /banking/payments/quote { kind, mode?, beneficiaryId?, upiId?, amountPaise }
      → { mode, amountPaise, feePaise, totalPaise, payeeName, warnings: string[] }   (422 on rule failure)
 POST /banking/payments  [Idempotency-Key]
@@ -228,12 +231,20 @@ POST /banking/payments  [Idempotency-Key]
    | { kind: "BILL", fromAccountId, billerId, consumerNumber, amountPaise }
      → { paymentId, status: "AWAITING_OTP", otpExpiresAt, devOtp }   (devOtp: sandbox only)
 POST /banking/payments/:id/confirm  { otp }  [Idempotency-Key]
-     → Receipt = { paymentId, status: "SUCCESS"|"PROCESSING"|"FAILED", reference, utr|null, amountPaise,
-                   feePaise, payeeName, mode, completedAt|null, failureCode|null }
-     422: OTP_INVALID (attemptsLeft) | OTP_EXPIRED | then FAILED receipt after 3rd wrong OTP
+     → Receipt = { paymentId, kind: "TRANSFER"|"UPI"|"BILL", status: "SUCCESS"|"PROCESSING"|"FAILED",
+                   reference, utr|null, amountPaise, feePaise, payeeName, mode, remarks|null,
+                   createdAt, completedAt|null, failureCode|null }
+     Idempotency-Key is REQUIRED (400 if missing). Same key + same payment → the stored
+     response is replayed. Rule errors (422) are not stored, so a retry re-evaluates.
+     422: OTP_INVALID (attemptsLeft) | OTP_EXPIRED | then 200 FAILED receipt
+          (failureCode "AUTH_FAILED") on the 3rd wrong OTP in total. Wrong attempts are
+          counted per payment across resends; a resend does not reset them.
 POST /banking/payments/:id/resend-otp → { otpExpiresAt, devOtp }
+     At most 3 resends per payment; the 4th → 422 OTP_RESEND_LIMIT.
+     422 NOT_AWAITING_OTP if the payment is already finished.
 GET  /banking/payments/:id → Receipt
-GET  /banking/payments?page&pageSize → Receipt[] (transfer history)
+GET  /banking/payments?page&pageSize → { items: Receipt[], total, page, pageSize } (transfer history;
+     includes FAILED payments and failed scheduled runs — "didn't go — not taken")
 GET  /banking/payments/:id/receipt.pdf → file
 Rule codes: INSUFFICIENT_FUNDS | LIMIT_DAILY_EXCEEDED | LIMIT_IMPS_MAX | LIMIT_RTGS_MIN |
             LIMIT_NEW_BENEFICIARY | INVALID_UPI_ID | ACCOUNT_NOT_OWNED | SAME_ACCOUNT
@@ -243,18 +254,28 @@ Rule codes: INSUFFICIENT_FUNDS | LIMIT_DAILY_EXCEEDED | LIMIT_IMPS_MAX | LIMIT_R
 ```
 GET /banking/upi/resolve?upiId → { upiId, payeeName, internal: boolean }   (422 INVALID_UPI_ID)
 GET /banking/billers → { id, name, category, consumerLabel }[]
-GET /banking/billers/:id/bill?consumerNumber → { billerId, consumerNumber, customerName, amountPaise, dueDate }
+GET /banking/billers/:id/bill?consumerNumber → { billerId, billerName, consumerNumber, customerName, amountPaise, dueDate }
 ```
 
 ### Scheduled transfers
 ```
 ScheduledTransfer = { id, beneficiaryName, fromAccountMasked, amountPaise, mode, frequency, dayOfMonth,
-                      nextRunAt, runsTotal|null, runsDone, status }
+                      nextRunAt, runsTotal|null, runsDone,
+                      status: "AWAITING_OTP"|"ACTIVE"|"PAUSED"|"CANCELLED"|"COMPLETED",
+                      failureReason: "AUTHENTICATION_FAILED"|null, remarks|null }
+   // failureReason is set only when setup was cancelled by the 3rd wrong OTP
+   // (derived: CANCELLED + 3 wrong attempts on the schedule's OTP challenges).
 GET   /banking/schedules → ScheduledTransfer[]
 POST  /banking/schedules [Idempotency-Key] { fromAccountId, beneficiaryId, mode, amountPaise, frequency,
                                               startDate, runsTotal?, remarks? }
       → { scheduleId, status: "AWAITING_OTP", otpExpiresAt, devOtp }
-POST  /banking/schedules/:id/confirm { otp } → ScheduledTransfer
+POST  /banking/schedules/:id/confirm { otp } [Idempotency-Key, required] → ScheduledTransfer
+      Same key → stored response replayed. 422 OTP_INVALID (attemptsLeft) on a wrong code;
+      3rd wrong code in total (across resends) → 200 with status "CANCELLED",
+      failureReason "AUTHENTICATION_FAILED" (audit-logged as SCHEDULE_AUTH_FAILED).
+POST  /banking/schedules/:id/otp/resend → { otpExpiresAt, devOtp }   (devOtp: sandbox only)
+      Mirrors payment resend: at most 3 resends; 4th → 422 OTP_RESEND_LIMIT;
+      422 NOT_AWAITING_OTP once confirmed or cancelled.
 PATCH /banking/schedules/:id { amountPaise?, status?: "PAUSED"|"ACTIVE"|"CANCELLED" } → ScheduledTransfer
 ```
 
@@ -326,6 +347,10 @@ RM card, mobile bottom tab bar), `Money` formatter, comfort-mode context.
   interest accrual/credit, tier, IFSC/UPI validation, deterministic bill amounts,
   schedule next-run dates.
 - Integration: payment create → confirm → balances; idempotent retries.
+  Harness: `backend/src/modules/banking/banking.int.spec.ts` boots the real AppModule on a
+  random port (scheduler disabled) and calls it over HTTP with Node `fetch`, against the
+  real DB at `DATABASE_URL` (backend/.env). Runs as part of `npx jest`; needs Postgres up.
+  Test customers (`it-*@test.nexus.local`) are left in place — audit rows are append-only.
 - Playwright full-stack: activated customer sees ₹1,00,000; add internal
   beneficiary (second customer) and transfer with OTP; both balances change;
   daily-limit rejection; bill pay; UPI; scheduled transfer runs after clock

@@ -122,13 +122,15 @@ export function CustomerShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
             <Link href="/alerts" className="relative flex items-center gap-1 px-2 py-2 text-small text-ink-700 hover:text-royal-blue" aria-label={`Alerts, ${overview.unreadAlerts} unread`}>
-              <Bell className="h-5 w-5" aria-hidden />
-              {overview.unreadAlerts > 0 && (
-                <span className="absolute -top-0.5 left-5 min-w-[1.25rem] h-5 px-1 rounded-pill bg-error text-white text-overline flex items-center justify-center">
-                  {overview.unreadAlerts}
-                </span>
-              )}
-              <span className="hidden lg:inline">Alerts</span>
+              <span className="relative">
+                <Bell className="h-5 w-5" aria-hidden />
+                {overview.unreadAlerts > 0 && (
+                  <span className="absolute -top-2.5 -right-2.5 min-w-[1.25rem] h-5 px-1 rounded-pill bg-error text-white text-overline flex items-center justify-center">
+                    {overview.unreadAlerts}
+                  </span>
+                )}
+              </span>
+              <span className="hidden lg:inline lg:ml-2">Alerts</span>
             </Link>
             <Link href="/support" className="hidden md:flex items-center gap-1 px-2 py-2 text-small text-ink-700 hover:text-royal-blue">
               <HelpCircle className="h-5 w-5" aria-hidden /> <span className="hidden lg:inline">Help</span>
@@ -136,8 +138,14 @@ export function CustomerShell({ children }: { children: React.ReactNode }) {
             <Link href="/profile" className="hidden md:flex items-center gap-1 px-2 py-2 text-small text-ink-700 hover:text-royal-blue">
               <Settings className="h-5 w-5" aria-hidden /> <span className="hidden lg:inline">Settings</span>
             </Link>
-            <a href={`tel:${BANK_PHONE.replace(/\s/g, "")}`} className="hidden xl:flex items-center gap-1 px-2 text-small text-ink-700">
-              <Phone className="h-4 w-4" aria-hidden /> Call us {BANK_PHONE}
+            {/* Comfort rule: "Call us" on every screen — icon-only on small widths. */}
+            <a
+              href={`tel:${BANK_PHONE.replace(/\s/g, "")}`}
+              aria-label={`Call us ${BANK_PHONE}`}
+              className={cn("items-center gap-1 px-2 py-2 text-small text-ink-700 hover:text-royal-blue", comfort ? "flex" : "hidden xl:flex")}
+            >
+              <Phone className="h-5 w-5 xl:h-4 xl:w-4" aria-hidden />
+              <span className={comfort ? "hidden md:inline" : undefined}>Call us {BANK_PHONE}</span>
             </a>
             <Link href="/profile" className="flex items-center gap-2 pl-2">
               <span className="h-9 w-9 rounded-pill bg-deep-navy text-white flex items-center justify-center text-small font-semibold">

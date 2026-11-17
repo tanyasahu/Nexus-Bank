@@ -9,7 +9,7 @@ import { ApiError } from "@/lib/api";
 import { formatDate } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useBanking } from "@/components/shell/banking-context";
-import { BalanceLineChart, Money } from "@/components/banking/ui";
+import { BalanceLineChart, CallUsNote, Money } from "@/components/banking/ui";
 import { Button } from "@/components/ui/button";
 import { ActivityTable, DateRange, isoDay, Pagination, rate, TIER_LABEL, TYPE_LABEL, TypeFilter } from "@/components/banking/activity-list";
 
@@ -131,6 +131,7 @@ export default function AccountDetailsPage() {
       </div>
 
       <Activity id={acc.id} />
+      <CallUsNote text="Questions about your money? Call us" />
     </div>
   );
 }

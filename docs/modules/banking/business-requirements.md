@@ -67,6 +67,7 @@ is recorded and the customer is notified; the schedule continues.
 
 ### 2.9 Interest (ADR-0016 §1)
 Savings 3.50% p.a. accrues daily, credited at quarter end. Current: 0%.
+Salary accounts earn 3.50% (salary is a savings variant). (architect's default — owner to review, ADR-0018 §3)
 
 ### 2.10 Notifications
 Every successful/failed payment, scheduled run, interest credit and account
