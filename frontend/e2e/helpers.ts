@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 export const API_URL = process.env.API_URL ?? "http://localhost:3001";
@@ -10,13 +11,22 @@ export async function skipIfBackendDown(request: APIRequestContext) {
   test.skip(!res || !res.ok(), `Backend not reachable at ${API_URL} — skipping full-stack test.`);
 }
 
+/**
+ * A customer whose email and mobile are random per call, so parallel workers
+ * don't clash. (A timestamp-based scheme collided under 7 workers and exposed
+ * a real registration takeover bug, now fixed.) The email is effectively
+ * unique; the mobile has ~4·10⁹ values, so a rare clash yields a clean
+ * "already in use" error rather than a hijacked account.
+ */
 export function uniqueCustomer() {
-  const stamp = Date.now() + Math.floor(Math.random() * 1000);
+  const tag = randomUUID().replace(/-/g, "");
+  const mobileTail = String(parseInt(tag.slice(1, 13), 16) % 1_000_000_000).padStart(9, "0");
   return {
     firstName: "Test",
     lastName: "Customer",
-    email: `playwright.${stamp}@example.com`,
-    mobile: `98${String(stamp).slice(-8)}`,
+    email: `playwright.${tag.slice(0, 20)}@example.com`,
+    // 10 digits starting with 6–9 (Indian mobile format).
+    mobile: `${6 + (parseInt(tag[0], 16) % 4)}${mobileTail}`,
     password: "Str0ng!Passw0rd",
   };
 }
