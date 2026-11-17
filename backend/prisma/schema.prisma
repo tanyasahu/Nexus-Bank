@@ -1,0 +1,84 @@
+// NEXUS BANK — Module 01 (Customer Identity, Registration & Authentication)
+// Data model per docs/modules/customer-identity/technical-design.md §1.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Customer {
+  id               String    @id @default(uuid())
+  authIdentityId   String    @unique // Keycloak user id (sub claim) — ADR-0001
+  email            String    @unique
+  mobile           String    @unique
+  firstName        String
+  lastName         String
+  passwordHash     String? // Phase 1 stand-in while KeycloakService is stubbed; see auth/keycloak.service.ts
+  emailVerified    Boolean   @default(false)
+  mobileVerified   Boolean   @default(false)
+  kycStatus        KycStatus @default(NOT_STARTED)
+  activated        Boolean   @default(false) // derived — ONLY written by activation.service.ts (ADR-0002, ADR-0003)
+  registrationStep String? // last completed draft step, null once fully registered (ADR-0006 autosave)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  kycSubmissions KycSubmission[]
+  auditEntries   AuditLogEntry[]
+
+  @@map("customers")
+}
+
+enum KycStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  PENDING_REVIEW
+  ADDITIONAL_INFO_REQUESTED
+  APPROVED
+  REJECTED
+}
+
+model KycSubmission {
+  id           String    @id @default(uuid())
+  customerId   String
+  customer     Customer  @relation(fields: [customerId], references: [id])
+  step         String // last completed step, for draft resume (ADR-0006)
+  personalInfo Json
+  address      Json
+  documents    Json // sample document refs/metadata — never real files (SOW §7)
+  nominee      Json?
+  status       KycStatus @default(IN_PROGRESS)
+  autoChecks   Json? // simulated auto-check results — see kyc/auto-checks.service.ts (ADR-0007)
+  reviewerNote String?
+  reviewedBy   String? // admin user id
+  reviewedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@map("kyc_submissions")
+}
+
+model AuditLogEntry {
+  id         String    @id @default(uuid())
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id])
+  actorType  ActorType
+  actorId    String? // customer id or admin user id; null for SYSTEM
+  action     String // e.g. "EMAIL_VERIFIED", "KYC_APPROVED"
+  reason     String?
+  metadata   Json?
+  createdAt  DateTime  @default(now())
+
+  // Append-only (ADR-0005): no update/delete repository methods exist for
+  // this model anywhere in the codebase. Do not add any.
+  @@map("audit_log_entries")
+}
+
+enum ActorType {
+  CUSTOMER
+  ADMIN
+  SYSTEM
+}

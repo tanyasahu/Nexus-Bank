@@ -1,0 +1,25 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { PrismaModule } from './prisma/prisma.module';
+import { AuthModule } from './modules/customer-identity/auth/auth.module';
+import { RegistrationModule } from './modules/customer-identity/registration/registration.module';
+import { VerificationModule } from './modules/customer-identity/verification/verification.module';
+import { KycModule } from './modules/customer-identity/kyc/kyc.module';
+import { KycAdminModule } from './modules/customer-identity/kyc-admin/kyc-admin.module';
+import { ActivationModule } from './modules/customer-identity/activation/activation.module';
+import { AuditModule } from './modules/customer-identity/audit/audit.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    PrismaModule,
+    AuditModule,
+    ActivationModule,
+    AuthModule,
+    RegistrationModule,
+    VerificationModule,
+    KycModule,
+    KycAdminModule,
+  ],
+})
+export class AppModule {}
