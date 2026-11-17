@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
@@ -33,6 +33,31 @@ export default function KycStepPage({ params }: { params: { step: string } }) {
   const [address, setAddress] = useState({ line1: "", city: "", pincode: "" });
   const [documents, setDocuments] = useState({ panNumber: "", aadhaarNumber: "" });
   const [nominee, setNominee] = useState({ name: "", relation: "" });
+  const [draftLoaded, setDraftLoaded] = useState(false);
+
+  // Each step is its own page mount, so answers saved on earlier steps (or
+  // in an earlier session) must be reloaded from the server draft (ADR-0006).
+  useEffect(() => {
+    api.kyc
+      .getDraft()
+      .then(({ draft }) => {
+        if (!draft) return;
+        setPersonalInfo((p) => ({ ...p, ...draft.personalInfo }));
+        setAddress((a) => ({ ...a, ...draft.address }));
+        setDocuments((d) => ({ ...d, ...draft.documents }));
+        if (draft.nominee) setNominee((n) => ({ ...n, ...draft.nominee }));
+      })
+      .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load your saved answers."))
+      .finally(() => setDraftLoaded(true));
+  }, []);
+
+  if (!draftLoaded && stepNum <= 5) {
+    return (
+      <KycShell currentStep={stepNum}>
+        <p className="text-small text-slate-600">Loading your saved answers...</p>
+      </KycShell>
+    );
+  }
 
   async function saveAndContinue(payload: Record<string, unknown>, nextStep: number) {
     setSaving(true);

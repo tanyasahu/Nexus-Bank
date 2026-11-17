@@ -12,6 +12,11 @@ export class KycController {
     return this.kycService.getStatus(customerId);
   }
 
+  @Get('draft')
+  getDraft(@CurrentCustomer() customerId: string) {
+    return this.kycService.getDraft(customerId);
+  }
+
   @Post('draft')
   saveDraft(@CurrentCustomer() customerId: string, @Body() dto: SaveKycDraftDto) {
     return this.kycService.saveDraft(customerId, dto);

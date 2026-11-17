@@ -174,8 +174,14 @@ export interface KycStatusResponse {
   mobileVerified: boolean;
   kycStatus: KycStatus;
   activated: boolean;
-  registrationStep?: string | null;
-  rejectionReason?: string | null;
+  latestKycSubmission: {
+    id: string;
+    status: KycStatus;
+    /** Last KYC form step the customer saved ("1".."5"). */
+    step: string;
+    reviewerNote: string | null;
+    reviewedAt: string | null;
+  } | null;
 }
 
 export interface KycDraftPayload {
@@ -184,6 +190,14 @@ export interface KycDraftPayload {
   address?: Record<string, unknown>;
   documents?: Record<string, unknown>;
   nominee?: Record<string, unknown>;
+}
+
+export interface KycDraft {
+  step: string;
+  personalInfo: Record<string, string>;
+  address: Record<string, string>;
+  documents: Record<string, string>;
+  nominee: Record<string, string> | null;
 }
 
 export interface KycSubmitResponse {
@@ -215,6 +229,7 @@ export const api = {
   },
   kyc: {
     status: () => get<KycStatusResponse>("/kyc/status"),
+    getDraft: () => get<{ draft: KycDraft | null }>("/kyc/draft"),
     saveDraft: (payload: KycDraftPayload) => post<{ step: string }>("/kyc/draft", payload),
     submit: () => post<KycSubmitResponse>("/kyc/submit"),
   },

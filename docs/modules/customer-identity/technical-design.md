@@ -179,6 +179,7 @@ POST   /verification/mobile/send-otp
 POST   /verification/mobile/confirm-otp { otp }
 
 GET    /kyc/status                      customer's own multi-status view (§3.12 business reqs)
+GET    /kyc/draft                       saved answers + last saved step of the resumable draft, or { draft: null }
 POST   /kyc/draft                       save/resume step
 POST   /kyc/submit                      finalize submission -> PENDING_REVIEW + runs auto-checks
 

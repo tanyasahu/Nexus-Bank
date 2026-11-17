@@ -49,6 +49,27 @@ function kycTone(status: KycStatusResponse["kycStatus"]): { label: string; tone:
   }
 }
 
+const LAST_FORM_STEP = 5;
+
+/** Where the KYC button sends the customer: the step after the last one saved (ADR-0006 resume). */
+function kycAction(status: KycStatusResponse): { label: string; step: number } | null {
+  switch (status.kycStatus) {
+    case "NOT_STARTED":
+      return { label: "Start KYC", step: 1 };
+    case "IN_PROGRESS": {
+      const saved = Number(status.latestKycSubmission?.step) || 0;
+      return { label: "Continue KYC", step: Math.min(saved + 1, LAST_FORM_STEP) };
+    }
+    case "ADDITIONAL_INFO_REQUESTED":
+      // Start from the top so the customer can review every answer against the reviewer's note.
+      return { label: "Update & resubmit", step: 1 };
+    case "REJECTED":
+      return { label: "Resubmit", step: 1 };
+    default:
+      return null;
+  }
+}
+
 export function OnboardingStatusView() {
   const [status, setStatus] = useState<KycStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -101,6 +122,7 @@ export function OnboardingStatusView() {
   }
 
   const kyc = kycTone(status.kycStatus);
+  const kycNext = kycAction(status);
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -142,16 +164,13 @@ export function OnboardingStatusView() {
         </CardHeader>
         <CardContent className="space-y-3">
           <StatusBadge label={kyc.label} tone={kyc.tone} />
-          {status.kycStatus === "REJECTED" && status.rejectionReason && (
-            <p className="text-small text-slate-600">{status.rejectionReason}</p>
-          )}
-          {(status.kycStatus === "NOT_STARTED" ||
-            status.kycStatus === "IN_PROGRESS" ||
-            status.kycStatus === "REJECTED") && (
+          {(status.kycStatus === "REJECTED" || status.kycStatus === "ADDITIONAL_INFO_REQUESTED") &&
+            status.latestKycSubmission?.reviewerNote && (
+              <p className="text-small text-slate-600">{status.latestKycSubmission.reviewerNote}</p>
+            )}
+          {kycNext && (
             <Button asChild size="sm" variant="secondary">
-              <Link href={`/onboarding/kyc/${status.registrationStep ?? "1"}`}>
-                {status.kycStatus === "REJECTED" ? "Resubmit" : "Continue KYC"}
-              </Link>
+              <Link href={`/onboarding/kyc/${kycNext.step}`}>{kycNext.label}</Link>
             </Button>
           )}
         </CardContent>

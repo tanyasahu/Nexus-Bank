@@ -41,6 +41,21 @@ export class KycService {
     });
   }
 
+  /** Saved answers of the resumable draft, so the KYC form can prefill and resume (ADR-0006). */
+  async getDraft(customerId: string) {
+    const draft = await this.getActiveDraft(customerId);
+    if (!draft) return { draft: null };
+    return {
+      draft: {
+        step: draft.step,
+        personalInfo: draft.personalInfo,
+        address: draft.address,
+        documents: draft.documents,
+        nominee: draft.nominee,
+      },
+    };
+  }
+
   async saveDraft(customerId: string, dto: SaveKycDraftDto) {
     await this.getCustomerOrThrow(customerId);
 
