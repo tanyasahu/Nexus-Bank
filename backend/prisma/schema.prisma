@@ -115,6 +115,8 @@ enum AccountType {
   CURRENT
   SALARY
   SYSTEM
+  CREDIT_CARD // Module 03: one ledger account per credit card ("CC-" + 8 digits)
+  DEPOSIT // Module 03: one ledger account per FD/RD ("DP-" + depositNumber)
 }
 
 enum AccountStatus {
@@ -158,6 +160,16 @@ enum JournalType {
   INTEREST
   SETTLEMENT
   REVERSAL
+  // Module 03 (cards-loans-deposits technical-design §2, §4.1)
+  FEE
+  CARD_PURCHASE
+  CARD_BILL
+  LOAN_DISBURSAL
+  LOAN_REPAYMENT
+  DEPOSIT_FUNDING
+  DEPOSIT_INTEREST
+  DEPOSIT_MATURITY
+  DEPOSIT_PREMATURE
 }
 
 model JournalEntry {
@@ -225,6 +237,7 @@ model Biller {
 enum OtpPurpose {
   PAYMENT
   SCHEDULE
+  PRODUCT_ACTION // Module 03 OTP-gated product actions (ADR-0025 §2)
 }
 
 model OtpChallenge {
@@ -246,6 +259,7 @@ enum PaymentKind {
   TRANSFER
   UPI
   BILL
+  CARD_BILL // Module 03: pay own credit card bill (cards-loans-deposits technical-design §9.3)
 }
 
 enum PaymentMode {
@@ -287,6 +301,7 @@ model Payment {
   utr                 String?
   journalEntryId      String?
   scheduledTransferId String?
+  cardId              String? // set when kind = CARD_BILL (Module 03)
   idempotencyKey      String
   createdAt           DateTime      @default(now())
   completedAt         DateTime?
@@ -363,4 +378,430 @@ model SandboxClockState {
   offsetMs BigInt @default(0)
 
   @@map("sandbox_clock_state")
+}
+
+// ---------------------------------------------------------------------------
+// Admin RBAC foundation (ADR-0026; cards-loans-deposits technical-design §9.1).
+// Roles, permissions and users are reference data seeded on startup by
+// AdminBootstrapService. Role permissions are authoritative in code.
+// ---------------------------------------------------------------------------
+
+enum AdminUserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model AdminRole {
+  code        String   @id // OPERATIONS_MANAGER | COMPLIANCE_OFFICER | CREDIT_MANAGER | PRODUCT_MANAGER | IAM_ADMINISTRATOR
+  name        String // "Credit Manager"
+  permissions String[] // set from the code constant on every boot
+
+  @@map("admin_roles")
+}
+
+model AdminUser {
+  id        String          @id // "adm-karan-malhotra"
+  name      String // "Karan Malhotra"
+  loginKey  String          @unique // lower(trim(collapse-spaces(name)))
+  roleCode  String
+  status    AdminUserStatus @default(ACTIVE)
+  createdAt DateTime        @default(now())
+
+  @@map("admin_users")
+}
+
+// ---------------------------------------------------------------------------
+// Module 03 — Cards, Loans, Deposits. See
+// docs/modules/cards-loans-deposits/technical-design.md §2.
+// Money is integer paise (BigInt); rates are integer basis points. Date-only
+// fields are DateTime at 00:00 UTC of the IST business date (§1).
+// ---------------------------------------------------------------------------
+
+enum CardKind {
+  DEBIT
+  CREDIT
+}
+
+enum CardProduct {
+  PLATINUM_DEBIT
+  BUSINESS_DEBIT
+  SIGNATURE_CREDIT
+}
+
+enum CardStatus {
+  ACTIVE
+  LOCKED
+  BLOCKED
+}
+
+enum BlockReason {
+  LOST
+  STOLEN
+  DAMAGED
+}
+
+enum CardChannel {
+  ATM
+  POS
+  ONLINE
+  CONTACTLESS
+}
+
+enum CardTxnStatus {
+  APPROVED
+  DECLINED
+}
+
+model Card {
+  id                      String       @id @default(uuid())
+  customerId              String
+  kind                    CardKind
+  product                 CardProduct
+  status                  CardStatus   @default(ACTIVE)
+  panLast4                String // the ONLY card-number data stored; no fingerprint, no hash (ADR-0019 §2)
+  holderName              String
+  expiryMonth             Int // 1-12
+  expiryYear              Int // 4-digit
+  accountId               String // DEBIT: linked bank account; CREDIT: its CREDIT_CARD ledger account
+  activeDebitForAccountId String?      @unique // = accountId while a DEBIT card is not BLOCKED; null otherwise
+  onlineEnabled           Boolean      @default(true)
+  internationalEnabled    Boolean      @default(false)
+  contactlessEnabled      Boolean      @default(true)
+  atmLimitPaise           BigInt
+  posLimitPaise           BigInt
+  onlineLimitPaise        BigInt
+  contactlessLimitPaise   BigInt
+  pinSetAt                DateTime? // the PIN itself is never stored (ADR-0019 §5)
+  issuedAt                DateTime
+  blockedAt               DateTime?
+  blockReason             BlockReason?
+  replacesCardId          String?      @unique
+  applicationId           String?      @unique // CREDIT only
+
+  @@index([customerId])
+  @@map("cards")
+}
+
+model CardTransaction {
+  id             String        @id @default(uuid())
+  cardId         String
+  accountId      String // = Card.accountId at the time; daily usage is keyed on this (§7)
+  channel        CardChannel
+  merchant       String // 2-40 chars
+  international  Boolean
+  amountPaise    BigInt
+  status         CardTxnStatus
+  declineCode    String?
+  businessDate   DateTime // IST business date, for daily-limit sums
+  journalEntryId String?
+  idempotencyKey String
+  createdAt      DateTime      @default(now())
+
+  @@unique([cardId, idempotencyKey])
+  @@index([accountId, channel, businessDate])
+  @@map("card_transactions")
+}
+
+// Keyed to the CREDIT_CARD ledger account so it survives card replacement.
+model CardStatement {
+  id                    String    @id @default(uuid())
+  creditAccountId       String
+  periodStart           DateTime // date (1st of month M)
+  periodEnd             DateTime // date (last day of M)
+  statementDate         DateTime // date (1st of M+1)
+  dueDate               DateTime // date (20th of M+1)
+  statementBalancePaise BigInt // outstanding (positive) at end of periodEnd (§6 job 6)
+  minimumDuePaise       BigInt
+  overdueNotifiedAt     DateTime? // set once by cards.flagOverdue (conditional update)
+  createdAt             DateTime  @default(now())
+
+  @@unique([creditAccountId, periodStart])
+  @@map("card_statements")
+}
+
+enum ApplicationType {
+  LOAN
+  CREDIT_CARD
+}
+
+enum ApplicationChannel {
+  STANDARD
+  PRE_APPROVED
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  DECLINED
+  DISBURSED
+}
+
+enum Recommendation {
+  APPROVE
+  REFER
+  DECLINE
+}
+
+enum EmploymentType {
+  SALARIED
+  SELF_EMPLOYED
+  STUDENT
+  OTHER
+}
+
+enum ProductCode {
+  PL
+  HL
+  VL
+  ED
+  CC_SIGNATURE
+}
+
+model Application {
+  id                    String             @id @default(uuid())
+  reference             String             @unique // NXL-PL-2611-04417 | NXC-CC-2611-00012
+  customerId            String
+  type                  ApplicationType
+  channel               ApplicationChannel @default(STANDARD)
+  productCode           ProductCode
+  // loan fields (null for cards)
+  amountPaise           BigInt?
+  tenureMonths          Int?
+  rateBps               Int?
+  emiPaise              BigInt?
+  processingFeePaise    BigInt?
+  purpose               String? // free text, 3-200 chars; PRE_APPROVED: "Pre-approved personal loan"
+  disbursalAccountId    String?
+  // applicant declarations — null for PRE_APPROVED (not collected)
+  employmentType        EmploymentType?
+  monthlyIncomePaise    BigInt?
+  // auto-check snapshot (ADR-0021 §2) — reviewer-only
+  sandboxScore          Int
+  ageYears              Int
+  existingEmiPaise      BigInt
+  foirBps               Int? // STANDARD loans only; null for cards and PRE_APPROVED
+  recommendation        Recommendation // PRE_APPROVED: APPROVE
+  recommendationReasons Json // string[]; PRE_APPROVED: ["PRE_APPROVED"]
+  recommendedLimitPaise BigInt? // cards only
+  // lifecycle
+  status                ApplicationStatus  @default(SUBMITTED)
+  submittedAt           DateTime
+  reviewStartedAt       DateTime? // PRE_APPROVED: null
+  decidedAt             DateTime?
+  disbursedAt           DateTime?
+  decidedByAdminId      String? // AdminUser.id; null for SYSTEM (pre-approved)
+  decidedByRole         String? // AdminRole.code at decision time
+  decisionNote          String? // internal
+  overridden            Boolean?
+  approvedLimitPaise    BigInt? // cards
+  loanId                String?            @unique
+  cardId                String?            @unique
+  idempotencyKey        String
+
+  @@unique([customerId, idempotencyKey])
+  @@index([status, type, submittedAt])
+  @@index([customerId, productCode, status])
+  @@map("applications")
+}
+
+// key e.g. "NXL-PL-2611", "LOAN", "FD", "RD"
+model ReferenceCounter {
+  key   String @id
+  value Int    @default(0)
+
+  @@map("reference_counters")
+}
+
+enum LoanStatus {
+  ACTIVE
+  CLOSED
+}
+
+enum LoanCloseReason {
+  REPAID
+  FORECLOSED
+}
+
+enum InstalmentStatus {
+  SCHEDULED
+  OVERDUE
+  PAID
+  CANCELLED
+}
+
+enum RepaymentKind {
+  EMI
+  FORECLOSURE
+}
+
+enum AttemptStatus {
+  SUCCESS
+  FAILED
+}
+
+model Loan {
+  id                        String           @id @default(uuid())
+  loanNumber                String           @unique // "LN" + 10 digits
+  customerId                String
+  applicationId             String           @unique
+  productCode               ProductCode
+  preApproved               Boolean          @default(false) // copied from Application.channel
+  principalPaise            BigInt
+  rateBps                   Int
+  tenureMonths              Int
+  emiPaise                  BigInt
+  processingFeePaise        BigInt
+  emiDay                    Int // 1-28
+  repaymentAccountId        String // = disbursal account (a bank account)
+  disbursedOn               DateTime // date
+  disbursalJournalId        String
+  outstandingPrincipalPaise BigInt // updated only in the same tx as a repayment posting
+  status                    LoanStatus       @default(ACTIVE)
+  closedOn                  DateTime?
+  closeReason               LoanCloseReason?
+
+  @@index([customerId])
+  @@map("loans")
+}
+
+model LoanInstalment {
+  id                    String           @id @default(uuid())
+  loanId                String
+  seq                   Int // 1..n
+  dueDate               DateTime // date
+  emiPaise              BigInt
+  principalPaise        BigInt
+  interestPaise         BigInt
+  openingPrincipalPaise BigInt
+  closingPrincipalPaise BigInt
+  status                InstalmentStatus @default(SCHEDULED)
+  paidOn                DateTime?
+  lastAttemptOn         DateTime? // date; at most one attempt per business date
+
+  @@unique([loanId, seq])
+  @@index([status, dueDate])
+  @@map("loan_instalments")
+}
+
+// Every attempt, success or failure (Payment history tab).
+model LoanRepayment {
+  id             String        @id @default(uuid())
+  loanId         String
+  instalmentId   String? // null for FORECLOSURE
+  kind           RepaymentKind
+  attemptedOn    DateTime // date
+  amountPaise    BigInt
+  principalPaise BigInt
+  interestPaise  BigInt
+  fromAccountId  String
+  status         AttemptStatus
+  failureCode    String? // INSUFFICIENT_FUNDS | ACCOUNT_CLOSED
+  journalEntryId String?
+  createdAt      DateTime      @default(now())
+
+  @@unique([instalmentId, attemptedOn])
+  @@map("loan_repayments")
+}
+
+enum DepositProduct {
+  REGULAR_FD
+  TAX_SAVER_FD
+  RECURRING
+}
+
+enum InterestPayout {
+  CUMULATIVE
+  QUARTERLY
+}
+
+enum DepositStatus {
+  ACTIVE
+  MATURED
+  CLOSED_PREMATURE
+}
+
+enum RdInstalmentStatus {
+  SCHEDULED
+  OVERDUE
+  PAID
+  FORFEITED
+}
+
+model Deposit {
+  id                     String         @id @default(uuid())
+  depositNumber          String         @unique // FD: "0042"+6 digits; RD: "0081"+6 digits
+  customerId             String
+  product                DepositProduct
+  payout                 InterestPayout // RECURRING always CUMULATIVE
+  ledgerAccountId        String         @unique // its DEPOSIT Account (accountNumber "DP-" + depositNumber)
+  linkedAccountId        String // funding + payout + maturity account (a bank account)
+  rateBps                Int
+  principalPaise         BigInt // FD amount; RD: instalment x count (planned)
+  instalmentPaise        BigInt? // RD only
+  tenureMonths           Int // FD: months part; RD: instalment count
+  tenureExtraDays        Int            @default(0) // FD only: days part
+  openedOn               DateTime // date
+  maturityDate           DateTime // date
+  projectedMaturityPaise BigInt // QUARTERLY payout: = principal (§7)
+  paidInPaise            BigInt         @default(0) // actual principal received
+  accruedMilliPaise      BigInt         @default(0)
+  lastAccruedOn          DateTime? // last date accrued (inclusive); written in the same tx as any post (§6)
+  interestCreditedPaise  BigInt         @default(0) // capitalised into deposit
+  interestPaidOutPaise   BigInt         @default(0) // sent to linked account (payout)
+  status                 DepositStatus  @default(ACTIVE)
+  closedOn               DateTime?
+  closingPayoutPaise     BigInt?
+
+  @@index([customerId])
+  @@index([status, maturityDate])
+  @@map("deposits")
+}
+
+model RdInstalment {
+  id             String             @id @default(uuid())
+  depositId      String
+  seq            Int
+  dueDate        DateTime
+  amountPaise    BigInt
+  status         RdInstalmentStatus @default(SCHEDULED)
+  paidOn         DateTime?
+  lastAttemptOn  DateTime?
+  journalEntryId String?
+
+  @@unique([depositId, seq])
+  @@index([status, dueDate])
+  @@map("rd_instalments")
+}
+
+enum ProductActionKind {
+  DEPOSIT_OPEN
+  DEPOSIT_PREMATURE
+  LOAN_PREAPPROVED
+  LOAN_FORECLOSE
+  CARD_PIN_CHANGE
+}
+
+enum ProductActionStatus {
+  AWAITING_OTP
+  DONE
+  FAILED
+}
+
+// OTP-gated pending actions (§3.5, §4.3). `payload` never contains a PIN.
+model ProductAction {
+  id             String              @id @default(uuid())
+  customerId     String
+  kind           ProductActionKind
+  targetId       String? // card / loan / deposit id (null for DEPOSIT_OPEN, LOAN_PREAPPROVED)
+  payload        Json // validated request body
+  status         ProductActionStatus @default(AWAITING_OTP)
+  failureCode    String?
+  resultJson     Json? // the confirm response body, returned verbatim on any later confirm
+  idempotencyKey String
+  createdAt      DateTime            @default(now())
+  completedAt    DateTime?
+
+  @@unique([customerId, idempotencyKey])
+  @@map("product_actions")
 }

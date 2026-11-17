@@ -286,7 +286,7 @@ export class PaymentsService {
     try {
       const r = await this.resolve(p.customerId, ruleInput);
       // Exclude this payment from "used today" — it isn't SUCCESS/PROCESSING yet.
-      await this.rules(p.customerId, { kind: p.kind, fromAccountId: p.fromAccountId, amountPaise: p.amountPaise }, r);
+      await this.rules(p.customerId, { kind: p.kind as CreatePaymentInput['kind'], fromAccountId: p.fromAccountId, amountPaise: p.amountPaise }, r);
     } catch (e) {
       if (e instanceof BankingRuleError) {
         await this.fail(p, e.code, (e.getResponse() as { message: string }).message);
