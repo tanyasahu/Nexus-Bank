@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'NEXUS BANK project: read CLAUDE.md, docs/architecture/00-overview.md, and .claude/memory/session-log.md before starting work.'"
+          }
+        ]
+      }
+    ]
+  }
+}

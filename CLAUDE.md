@@ -1,0 +1,51 @@
+# NEXUS BANK — Project Instructions for Claude Code
+
+Phase 1 sandbox digital banking demo. Sample data, simulated transactions
+and KYC. No real money movement, no real verification integrations. See
+`docs/architecture/00-overview.md` for the full picture.
+
+## Before doing anything in a new session
+
+1. Read `docs/architecture/00-overview.md` — current module map and
+   conventions.
+2. Read `.claude/memory/session-log.md` — what happened in prior sessions,
+   what's in progress, what's blocked.
+3. For the module you're working on, read its
+   `docs/modules/<module>/business-requirements.md` and
+   `technical-design.md` before writing code.
+
+## Non-negotiable conventions
+
+- **ADR before implementing**, not after, for any decision not directly
+  derivable from the SOW (`docs/source-pdfs/sow.txt`) or UI reference
+  (`docs/source-pdfs/ui-reference.txt`). Use `/new-adr`. Check
+  `docs/architecture/adr/` first — don't re-decide something already
+  decided.
+- **Audit log every admin action and every customer status transition.**
+  Append-only. No update/delete endpoints on `AuditLogEntry`, ever.
+- **"Simulated" is absolute.** Nothing in this codebase calls a real
+  payment, KYC/identity-verification, credit-bureau, or insurance API.
+  If a task seems to need one, stop and flag it — it's out of Phase 1
+  scope (SOW §7).
+- **UI reference is a primary source**, on equal footing with the SOW.
+  When it unambiguously depicts behavior the SOW is silent on, that's
+  the answer — don't re-litigate (see ADR-0007 for the precedent).
+- Tech stack is fixed by the SOW: Next.js/React/TS/Tailwind/shadcn
+  frontend, NestJS/REST backend, PostgreSQL/Prisma, Keycloak/OIDC auth,
+  Docker/Redis infra. Don't introduce alternatives without a new ADR.
+
+## Session memory discipline
+
+At the end of any session with meaningful progress, update
+`.claude/memory/session-log.md` (gitignored — local continuity only, not
+a reviewed artifact) with: what was done, what's in progress, what's
+blocked/waiting on the human, and any new decisions made that still need
+an ADR written. Keep entries dated and terse — this file is read at the
+start of every future session, so it must stay scannable.
+
+## Module workflow
+
+Each module goes: business requirements → ADRs for open questions →
+technical design (data model, state machines, API) → implementation →
+tests. Don't skip straight to code for a new module without the first
+three existing in `docs/modules/<module>/`.

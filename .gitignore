@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build output
+dist/
+build/
+.next/
+out/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editor/OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Prisma
+prisma/*.db
+
+# Docker
+docker-compose.override.yml
+
+# --- Claude Code session memory & working notes ---
+# Session-scoped context and raw source dumps are kept locally for
+# continuity across Claude Code sessions but are NOT committed — they are
+# working notes, not reviewed project artifacts. Tracked docs (ADRs,
+# business requirements, technical design) live in docs/ and ARE committed.
+.claude/memory/
+docs/source-pdfs/
