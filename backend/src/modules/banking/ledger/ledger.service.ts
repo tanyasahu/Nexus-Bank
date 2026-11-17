@@ -49,6 +49,7 @@ export class LedgerService {
           overdraftLimitPaise: a.overdraftLimitPaise,
           holdPaise: a.holdPaise,
           isSystem: a.type === 'SYSTEM',
+          type: a.type,
           status: a.status,
         },
       ]),

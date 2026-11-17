@@ -1,3 +1,4 @@
+import { AccountType } from '@prisma/client';
 import { BankingRuleError } from '../common/rule-error';
 
 export interface AccountState {
@@ -6,6 +7,8 @@ export interface AccountState {
   overdraftLimitPaise: bigint;
   holdPaise: bigint;
   isSystem: boolean;
+  /** Needed for the CREDIT_CARD overpayment invariant (cards-loans-deposits TD §4.1). */
+  type: AccountType;
   status: 'ACTIVE' | 'CLOSED';
 }
 
@@ -54,6 +57,15 @@ export function applyLines(accounts: Map<string, AccountState>, lines: LedgerLin
     const next = running.get(line.accountId)! + line.amountPaise;
     running.set(line.accountId, next);
     balanceAfter.push(next);
+  }
+  // No card overpayment (cards-loans-deposits TD §4.1, ADR-0025 §1): a CREDIT_CARD
+  // balance is the negative of what is owed, so it may never end above 0. This
+  // runs on state read after LedgerService locked every touched account, so it
+  // holds when concurrent bill payments each fit the outstanding but not together.
+  for (const [id, balance] of running) {
+    if (accounts.get(id)!.type === 'CREDIT_CARD' && balance > 0n) {
+      throw new BankingRuleError('CARD_OVERPAYMENT', 'This is more than you owe on the card.');
+    }
   }
   return { newBalances: running, balanceAfter };
 }
