@@ -598,6 +598,10 @@ ComingUpItem = { kind: "SCHEDULED"|"EMI"|"CARD_BILL"|"RD_INSTALMENT", title, amo
      // autoPay: SCHEDULED/EMI/RD_INSTALMENT true (taken automatically); CARD_BILL false (customer must pay).
      // CARD_BILL appears only while toPayPaise > 0; date = dueDate; amount = toPayPaise.
      // Overdue EMI/RD instalments appear with date = today (they are retried daily).
+     // date format: Module 03 items (EMI/CARD_BILL/RD_INSTALMENT) are IST dates "YYYY-MM-DD";
+     //   SCHEDULED items keep Module 02's ISO timestamp (nextRunAt, 09:00 IST). Both parse with
+     //   new Date(); the window and sort use the IST calendar date of either form.
+     // Providers: comingUp(customerId, from, to) with from/to = IST dates "YYYY-MM-DD", inclusive.
 GET  /products/sandbox-score → { score, label: "Sandbox score", note }
 ```
 Module 02's `GET /banking/overview` merges the same `ComingUpItem`s through the
