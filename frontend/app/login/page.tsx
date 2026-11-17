@@ -24,11 +24,12 @@ export default function LoginPage() {
     setSubmitting(true);
     setError(null);
     try {
-      await api.auth.login({ customerIdOrMobile, password });
+      const session = await api.auth.login({ customerIdOrMobile, password });
       if (rememberId && typeof window !== "undefined") {
         window.localStorage.setItem("nexus_remembered_customer_id", customerIdOrMobile);
       }
-      router.push("/onboarding/status");
+      // Activated customers go to banking; others to their onboarding status (ADR-0003).
+      router.push(session.activated ? "/dashboard" : "/onboarding/status");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong. Try again.");
     } finally {

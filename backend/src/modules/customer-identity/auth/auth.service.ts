@@ -32,9 +32,16 @@ export class AuthService {
   }
 
   async login(customerIdOrMobile: string, password: string) {
+    // Customer ID is shown with spaces in the design ("NX 8842 1937").
+    const customerNumber = customerIdOrMobile.replace(/\s/g, '').toUpperCase();
     const customer = await this.prisma.customer.findFirst({
       where: {
-        OR: [{ id: customerIdOrMobile }, { mobile: customerIdOrMobile }, { email: customerIdOrMobile }],
+        OR: [
+          { id: customerIdOrMobile },
+          { customerNumber },
+          { mobile: customerIdOrMobile },
+          { email: customerIdOrMobile },
+        ],
       },
     });
 

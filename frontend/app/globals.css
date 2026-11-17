@@ -2,8 +2,32 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Comfort mode (design system v2, ADR-0013): text +20% via the root font
+ * size (all type and spacing tokens are rem-based), 64px primary controls,
+ * no customer-facing text below 14px.
+ */
+:root {
+  --control-h: 2.75rem;
+}
+
+html[data-comfort="true"] {
+  font-size: 120%;
+  --control-h: 4rem;
+}
+
 @layer base {
   body {
     @apply bg-canvas text-ink-900 font-sans text-body antialiased;
+  }
+  :focus-visible {
+    outline: 4px solid rgba(49, 92, 245, 0.35);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
   }
 }

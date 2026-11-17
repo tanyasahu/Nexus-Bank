@@ -9,7 +9,7 @@
  * decide what to do with 401/403.
  */
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
 export class ApiError extends Error {
   status: number;
@@ -18,6 +18,12 @@ export class ApiError extends Error {
     super(message);
     this.status = status;
     this.body = body;
+  }
+
+  /** Business-rule code from a 422 (e.g. LIMIT_DAILY_EXCEEDED), if any. */
+  get code(): string | undefined {
+    const b = this.body as { code?: unknown } | undefined;
+    return typeof b?.code === "string" ? b.code : undefined;
   }
 }
 
@@ -58,7 +64,7 @@ export function clearStoredAdminId() {
   }
 }
 
-async function request<TResponse>(
+export async function request<TResponse>(
   path: string,
   options: RequestInit = {}
 ): Promise<TResponse> {
@@ -70,7 +76,7 @@ async function request<TResponse>(
       credentials: "include",
       headers: {
         "Content-Type": "application/json",
-        ...(adminId && path.startsWith("/admin") ? { "x-admin-id": adminId } : {}),
+        ...(adminId && (path.startsWith("/admin") || path.startsWith("/sandbox")) ? { "x-admin-id": adminId } : {}),
         ...(options.headers ?? {}),
       },
     });
@@ -84,12 +90,12 @@ async function request<TResponse>(
     : undefined;
 
   if (!res.ok) {
-    const message =
-      (body && typeof body === "object" && "message" in body && String((body as any).message)) ||
-      `Request failed (${res.status})`;
+    const raw = body && typeof body === "object" && "message" in body ? (body as { message: unknown }).message : undefined;
+    const message = Array.isArray(raw) ? raw.join(" ") : raw ? String(raw) : `Request failed (${res.status})`;
     throw new ApiError(res.status, message, body);
   }
 
+  if (res.status === 204) return undefined as TResponse;
   return body as TResponse;
 }
 
@@ -206,7 +212,7 @@ export interface KycSubmitResponse {
 
 export const api = {
   auth: {
-    login: (payload: LoginPayload) => post<{ customerId: string }>("/auth/login", payload),
+    login: (payload: LoginPayload) => post<{ customerId: string; activated: boolean }>("/auth/login", payload),
     logout: () => post<void>("/auth/logout"),
     forgotPassword: (payload: ForgotPasswordPayload) =>
       post<void>("/auth/forgot-password", payload),

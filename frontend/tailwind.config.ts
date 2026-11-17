@@ -48,18 +48,32 @@ const config: Config = {
         },
         input: "#E3E8F2",
         ring: "#315CF5",
+        // Design system v2 (ui-reference.txt "DESIGN SYSTEM v2"): warm accent + per-module colours.
+        gold: "#F5A524",
+        "body-secondary": "#3D4659", // v2 rule: secondary text never light grey (10.4:1)
+        module: {
+          accounts: "#315CF5", "accounts-bg": "#EEF2FF", "accounts-ink": "#1A3399",
+          payments: "#0FA394", "payments-bg": "#E3F6F3", "payments-ink": "#0A5C53",
+          cards: "#5B4CE0", "cards-bg": "#EFEDFD", "cards-ink": "#3A2FA8",
+          loans: "#9142D6", "loans-bg": "#F5ECFC", "loans-ink": "#5E2394",
+          deposits: "#1F9D57", "deposits-bg": "#E6F6EC", "deposits-ink": "#135E35",
+          insurance: "#E5604A", "insurance-bg": "#FDEDEA", "insurance-ink": "#97321F",
+          investments: "#E08A00", "investments-bg": "#FEF4E2", "investments-ink": "#7A4A00",
+          support: "#0E8AD0", "support-bg": "#E5F4FC", "support-ink": "#075780",
+        },
       },
       fontFamily: {
         sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
       },
       fontSize: {
-        display: ["40px", { lineHeight: "48px", fontWeight: "600" }],
-        h1: ["32px", { lineHeight: "40px", fontWeight: "600" }],
-        h2: ["24px", { lineHeight: "32px", fontWeight: "600" }],
-        h3: ["18px", { lineHeight: "28px", fontWeight: "600" }],
-        body: ["15px", { lineHeight: "24px", fontWeight: "400" }],
-        small: ["13px", { lineHeight: "20px", fontWeight: "400" }],
-        overline: ["12px", { lineHeight: "16px", fontWeight: "600" }],
+        // rem-based so comfort mode (root font-size 120%, ADR-0013) scales every size.
+        display: ["2.5rem", { lineHeight: "3rem", fontWeight: "700" }],
+        h1: ["2rem", { lineHeight: "2.5rem", fontWeight: "700" }],
+        h2: ["1.5rem", { lineHeight: "2rem", fontWeight: "600" }],
+        h3: ["1.125rem", { lineHeight: "1.75rem", fontWeight: "600" }],
+        body: ["0.9375rem", { lineHeight: "1.5rem", fontWeight: "400" }],
+        small: ["0.875rem", { lineHeight: "1.25rem", fontWeight: "400" }],
+        overline: ["0.75rem", { lineHeight: "1rem", fontWeight: "600" }],
       },
       borderRadius: {
         badge: "4px",
@@ -70,6 +84,10 @@ const config: Config = {
       },
       spacing: {
         18: "72px",
+        control: "var(--control-h)",
+      },
+      backgroundImage: {
+        hero: "linear-gradient(135deg, #101B35 0%, #315CF5 100%)",
       },
       boxShadow: {
         e0: "0 0 0 1px #E3E8F2",

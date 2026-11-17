@@ -54,3 +54,38 @@ export async function registerAndVerify(page: Page, customer = uniqueCustomer())
 
   return customer;
 }
+
+/**
+ * A fully activated customer: registers and verifies through the UI, then
+ * submits KYC and has it approved via the API (the KYC/admin UIs have their
+ * own specs). `page.request` shares the browser's session cookie.
+ * Activation opens a savings account with ₹1,00,000 (ADR-0011).
+ */
+export async function activatedCustomer(page: Page, customer = uniqueCustomer()) {
+  await registerAndVerify(page, customer);
+  const draft = await page.request.post(`${API_URL}/kyc/draft`, {
+    data: {
+      step: "3",
+      personalInfo: { panName: `${customer.firstName} ${customer.lastName}`, aadhaarName: `${customer.firstName} ${customer.lastName}`, dob: "1990-01-01" },
+      address: { line1: "1 Test Street", city: "Pune", pincode: "411001" },
+      documents: { panNumber: "ABCPE1234F", aadhaarNumber: "123456789012" },
+    },
+  });
+  expect(draft.ok()).toBe(true);
+  const submitted = await page.request.post(`${API_URL}/kyc/submit`);
+  expect(submitted.ok()).toBe(true);
+  const { id } = await submitted.json();
+  const approved = await page.request.post(`${API_URL}/admin/kyc/${id}/approve`, {
+    headers: { "x-admin-id": "Playwright Admin" },
+    data: { note: "e2e" },
+  });
+  expect(approved.ok()).toBe(true);
+  return customer;
+}
+
+/** Full account number of the customer's primary account (for adding them as a payee). */
+export async function primaryAccountNumber(page: Page): Promise<string> {
+  const accounts = await (await page.request.get(`${API_URL}/banking/accounts`)).json();
+  const details = await (await page.request.get(`${API_URL}/banking/accounts/${accounts[0].id}`)).json();
+  return details.accountNumber as string;
+}

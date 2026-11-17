@@ -14,8 +14,9 @@ const buttonVariants = cva(
         ghost: "text-royal-blue hover:underline underline-offset-4 px-0",
       },
       size: {
-        default: "h-11 px-5",
-        sm: "h-9 px-4 text-small",
+        // min-height follows --control-h: 44px standard, 64px in comfort mode (ADR-0013).
+        default: "min-h-control h-auto py-2 px-5",
+        sm: "min-h-9 h-auto py-1.5 px-4 text-small",
         ghost: "h-auto p-0",
       },
     },

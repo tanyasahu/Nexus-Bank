@@ -179,11 +179,16 @@ export function OnboardingStatusView() {
         <CardHeader>
           <CardTitle className="text-h3">Activation</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
           <StatusBadge
             label={status.activated ? "Active" : "Not activated"}
             tone={status.activated ? "success" : "pending"}
           />
+          {status.activated && (
+            <Button asChild size="sm">
+              <Link href="/dashboard">Go to your accounts</Link>
+            </Button>
+          )}
         </CardContent>
       </Card>
     </div>
