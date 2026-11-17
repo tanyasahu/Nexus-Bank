@@ -21,17 +21,56 @@ export class ApiError extends Error {
   }
 }
 
+const ADMIN_ID_STORAGE_KEY = "nexus_admin_id";
+
+/**
+ * Phase 1 admin identity is a simulated stub (see backend
+ * common/guards/admin-role.guard.ts — it accepts any non-empty
+ * `x-admin-id` header). There is no real admin login/credential check
+ * yet; this is a placeholder identity, not authentication, and must not
+ * be treated as a security boundary (see
+ * docs/architecture/pre-production-security-checklist.md §1).
+ */
+export function getStoredAdminId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(ADMIN_ID_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredAdminId(adminId: string) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(ADMIN_ID_STORAGE_KEY, adminId);
+  } catch {
+    // ignore — localStorage unavailable (private browsing, etc.)
+  }
+}
+
+export function clearStoredAdminId() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(ADMIN_ID_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 async function request<TResponse>(
   path: string,
   options: RequestInit = {}
 ): Promise<TResponse> {
   let res: Response;
   try {
+    const adminId = getStoredAdminId();
     res = await fetch(`${API_URL}${path}`, {
       ...options,
       credentials: "include",
       headers: {
         "Content-Type": "application/json",
+        ...(adminId && path.startsWith("/admin") ? { "x-admin-id": adminId } : {}),
         ...(options.headers ?? {}),
       },
     });
@@ -166,4 +205,55 @@ export const api = {
     saveDraft: (payload: KycDraftPayload) => post<{ step: string }>("/kyc/draft", payload),
     submit: () => post<KycSubmitResponse>("/kyc/submit"),
   },
+  admin: {
+    queue: (filter?: string) =>
+      get<AdminQueueItem[]>(`/admin/kyc/queue${filter ? `?filter=${encodeURIComponent(filter)}` : ""}`),
+    getSubmission: (submissionId: string) =>
+      get<AdminSubmissionDetail>(`/admin/kyc/${submissionId}`),
+    approve: (submissionId: string, note?: string) =>
+      post<AdminSubmissionDetail>(`/admin/kyc/${submissionId}/approve`, { note }),
+    reject: (submissionId: string, reason: string) =>
+      post<AdminSubmissionDetail>(`/admin/kyc/${submissionId}/reject`, { reason }),
+    requestInfo: (submissionId: string, note: string) =>
+      post<AdminSubmissionDetail>(`/admin/kyc/${submissionId}/request-info`, { note }),
+  },
 };
+
+export interface AutoCheckFailure {
+  check: string;
+  reason: string;
+}
+
+export interface AutoCheckResult {
+  passed: number;
+  total: number;
+  failures: AutoCheckFailure[];
+  faceMatchPercent: number;
+  riskFlags: string[];
+}
+
+export interface AdminQueueItem {
+  id: string;
+  customerId: string;
+  status: KycStatus;
+  step: string;
+  autoChecks: AutoCheckResult | null;
+  createdAt: string;
+  customer: { id: string; firstName: string; lastName: string; email: string };
+}
+
+export interface AdminSubmissionDetail {
+  id: string;
+  customerId: string;
+  status: KycStatus;
+  step: string;
+  personalInfo: Record<string, unknown>;
+  address: Record<string, unknown>;
+  documents: Record<string, unknown>;
+  nominee: Record<string, unknown> | null;
+  autoChecks: AutoCheckResult | null;
+  reviewerNote: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
