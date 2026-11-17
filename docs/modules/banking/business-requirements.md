@@ -98,5 +98,7 @@ module" placeholder until built. Admin screens: Module 05.
 
 ## 5. Open questions
 
-None blocking. Derived defaults to confirm at the check-in: max 5 accounts per
-customer; OTP 5 min / 3 attempts; sandbox external settlement delay ~1 minute.
+None. Defaults confirmed by the owner on 2026-11-17: max 5 open accounts per
+customer; transaction OTP valid 5 minutes (10 in comfort mode) with 3
+attempts; UPI capped at ₹1,00,000 per payment. Sandbox external settlement
+delay (~1 minute) is a demo setting, not a business rule.
