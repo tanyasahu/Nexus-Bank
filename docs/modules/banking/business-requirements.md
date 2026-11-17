@@ -94,7 +94,7 @@ every money screen.
 
 Cards, loans, deposits, insurance, investments, rewards, support (later modules
 per ADR-0013). Their dashboard widgets and nav items show a "coming in a later
-module" placeholder until built. Admin screens: Module 05.
+module" placeholder until built. Admin screens: Module 06 (ADR-0018).
 
 ## 5. Open questions
 
