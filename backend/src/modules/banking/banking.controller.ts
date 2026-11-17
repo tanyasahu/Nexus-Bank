@@ -237,6 +237,12 @@ export class BankingController {
   }
 
   private toInput(dto: PaymentDto): CreatePaymentInput {
+    // cards-loans-deposits TD §9.3 item 1: cardId is required for CARD_BILL and rejected otherwise.
+    if (dto.kind === 'CARD_BILL') {
+      if (!dto.cardId) throw new BadRequestException('cardId is required.');
+      return { kind: 'CARD_BILL', fromAccountId: dto.fromAccountId, cardId: dto.cardId, amountPaise: dto.amountPaise };
+    }
+    if (dto.cardId) throw new BadRequestException('cardId is only allowed for a card bill payment.');
     if (dto.kind === 'TRANSFER') {
       if (!dto.beneficiaryId && !dto.toOwnAccountId) throw new BadRequestException('beneficiaryId or toOwnAccountId is required.');
       return {
