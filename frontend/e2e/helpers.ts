@@ -3,10 +3,19 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 export const API_URL = process.env.API_URL ?? "http://localhost:3001";
 
+/**
+ * Admin calls must name a seeded admin holding the route's permission
+ * (ADR-0026): unknown names get 403 ADMIN_UNKNOWN. Neha Kulkarni is the
+ * seeded Compliance Officer (kyc.review + sandbox.control); use
+ * CREDIT_ADMIN for application review (loans.approve, cards.approve).
+ */
+export const KYC_ADMIN = "Neha Kulkarni";
+export const CREDIT_ADMIN = "Karan Malhotra";
+
 /** Full-stack specs call this in beforeAll so they skip, not fail, when no backend is running. */
 export async function skipIfBackendDown(request: APIRequestContext) {
   const res = await request
-    .get(`${API_URL}/admin/kyc/queue`, { headers: { "x-admin-id": "health-check" }, failOnStatusCode: false })
+    .get(`${API_URL}/admin/kyc/queue`, { headers: { "x-admin-id": KYC_ADMIN }, failOnStatusCode: false })
     .catch(() => null);
   test.skip(!res || !res.ok(), `Backend not reachable at ${API_URL} — skipping full-stack test.`);
 }
@@ -86,7 +95,7 @@ export async function activatedCustomer(page: Page, customer = uniqueCustomer())
   expect(submitted.ok()).toBe(true);
   const { id } = await submitted.json();
   const approved = await page.request.post(`${API_URL}/admin/kyc/${id}/approve`, {
-    headers: { "x-admin-id": "Playwright Admin" },
+    headers: { "x-admin-id": KYC_ADMIN },
     data: { note: "e2e" },
   });
   expect(approved.ok()).toBe(true);
