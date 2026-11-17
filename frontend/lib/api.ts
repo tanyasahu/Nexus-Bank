@@ -152,6 +152,19 @@ export interface EmailConfirmPayload {
   token: string;
 }
 
+/**
+ * Phase 1 has no real email/SMS provider (SOW §7) — the backend returns
+ * the token/OTP directly in the response instead of dispatching it, so
+ * the sandbox UI can display it for the tester to copy, clearly labeled
+ * as simulated (never present this as if it were a real delivered code).
+ */
+export interface SendVerificationResponse {
+  state: string;
+  devToken?: string;
+  devOtp?: string;
+  expiresInSeconds: number;
+}
+
 export interface MobileOtpConfirmPayload {
   otp: string;
 }
@@ -193,12 +206,12 @@ export const api = {
       post<{ customerId: string }>("/registration/submit", payload),
   },
   verification: {
-    sendEmail: () => post<void>("/verification/email/send"),
+    sendEmail: () => post<SendVerificationResponse>("/verification/email/send"),
     confirmEmail: (payload: EmailConfirmPayload) =>
-      post<void>("/verification/email/confirm", payload),
-    sendMobileOtp: () => post<void>("/verification/mobile/send-otp"),
+      post<{ state: string }>("/verification/email/confirm", payload),
+    sendMobileOtp: () => post<SendVerificationResponse>("/verification/mobile/send-otp"),
     confirmMobileOtp: (payload: MobileOtpConfirmPayload) =>
-      post<void>("/verification/mobile/confirm-otp", payload),
+      post<{ state: string }>("/verification/mobile/confirm-otp", payload),
   },
   kyc: {
     status: () => get<KycStatusResponse>("/kyc/status"),

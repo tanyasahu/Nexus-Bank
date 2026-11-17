@@ -201,6 +201,8 @@ eventual app (banking features, Module 02+) require `ActivatedGuard`.
 /forgot-password
 /reset-password
 /onboarding/status        multi-status view: email / mobile / KYC / activation
+/onboarding/verify-email  enter email verification code (Phase 1: code shown on screen, no real email)
+/onboarding/verify-mobile enter mobile OTP, resend cooldown (Phase 1: OTP shown on screen, no real SMS)
 /onboarding/kyc/[step]    1 Personal info … 5 Review & submit … 6 Account created
 /profile#kyc-status       KYC status tab, reuses the same multi-status view
 /admin/kyc                queue list (filters: In queue / SLA breached / Auto-approved)

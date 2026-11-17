@@ -17,14 +17,19 @@ export default defineConfig({
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
   ],
-  // Playwright starts the Next.js dev server itself so `npx playwright test`
-  // works standalone — it expects the backend API to already be running
-  // separately (see docker-compose.yml + backend/README) for flows that hit
-  // real endpoints; UI-only specs (e.g. design-token rendering) don't need it.
+  // Runs the production build, not `next dev`: on this OneDrive-synced
+  // folder, `next dev`'s file watcher can hang indefinitely at "Starting..."
+  // (same root cause as the NestJS watch-mode flakiness noted in
+  // .claude/memory/session-log.md). `npm run build` must be run manually
+  // before `npx playwright test` — it is NOT run here, since re-building on
+  // every test run would be far slower than necessary for a stable app.
+  // Expects the backend API to already be running separately (see
+  // docker-compose.yml + backend/README) for specs that hit real endpoints;
+  // UI-only specs (e.g. design-token rendering) don't need it.
   webServer: {
-    command: "npm run dev",
+    command: "npm run start",
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    timeout: 30_000,
   },
 });

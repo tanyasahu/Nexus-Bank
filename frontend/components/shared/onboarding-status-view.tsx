@@ -108,22 +108,32 @@ export function OnboardingStatusView() {
         <CardHeader>
           <CardTitle className="text-h3">Email verification</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
           <StatusBadge
             label={status.emailVerified ? "Verified" : "Pending"}
             tone={status.emailVerified ? "success" : "pending"}
           />
+          {!status.emailVerified && (
+            <Button asChild size="sm" variant="secondary">
+              <Link href="/onboarding/verify-email">Verify now</Link>
+            </Button>
+          )}
         </CardContent>
       </Card>
       <Card>
         <CardHeader>
           <CardTitle className="text-h3">Mobile verification</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
           <StatusBadge
             label={status.mobileVerified ? "Verified" : "Pending"}
             tone={status.mobileVerified ? "success" : "pending"}
           />
+          {!status.mobileVerified && (
+            <Button asChild size="sm" variant="secondary">
+              <Link href="/onboarding/verify-mobile">Verify now</Link>
+            </Button>
+          )}
         </CardContent>
       </Card>
       <Card>
