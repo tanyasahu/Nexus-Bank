@@ -21,5 +21,5 @@ export class SubmitRegistrationDto {
   password!: string;
 
   @IsNotEmpty({ message: 'Consent is required to complete registration.' })
-  consent!: boolean;
+  consentAccepted!: boolean;
 }

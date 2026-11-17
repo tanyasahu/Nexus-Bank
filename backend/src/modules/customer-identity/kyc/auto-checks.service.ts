@@ -14,28 +14,35 @@ export interface AutoCheckResult {
   riskFlags: string[];
 }
 
+/**
+ * Field names here match exactly what frontend/app/onboarding/kyc/[step]/
+ * page.tsx actually collects and sends — Phase 1 has no real file upload,
+ * just a handful of sample ID-number and address fields (see
+ * technical-design.md §4, which documents the check behavior; the field
+ * shapes below are the ground truth of what's actually submitted).
+ */
 interface PersonalInfo {
-  nameOnPan?: string;
-  nameOnAadhaar?: string;
-  dateOfBirth?: string;
-  loanAmountRequested?: number;
-  age?: number;
+  panName?: string;
+  aadhaarName?: string;
+  dob?: string;
 }
 
 interface AddressInfo {
-  current?: string;
-  permanent?: string;
+  line1?: string;
+  city?: string;
+  pincode?: string;
 }
 
-interface DocumentMeta {
-  filename?: string;
-  sizeBytes?: number;
+interface DocumentNumbers {
+  panNumber?: string;
+  aadhaarNumber?: string;
 }
 
-const ALLOWED_DOC_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png'];
-const MAX_DOC_SIZE_BYTES = 10 * 1024 * 1024; // 10MB sandbox limit
+const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/i;
+const AADHAAR_PATTERN = /^\d{12}$/;
+const PINCODE_PATTERN = /^\d{6}$/;
 const NAME_SIMILARITY_THRESHOLD = 0.8;
-const ADDRESS_SIMILARITY_THRESHOLD = 0.6;
+const SENIOR_AGE_THRESHOLD = 60;
 
 /**
  * Simulated KYC auto-checks (ADR-0007, technical-design.md §4).
@@ -71,6 +78,19 @@ export class AutoChecksService {
     return 1 - distance / maxLen;
   }
 
+  private ageFromDob(dob?: string): number | undefined {
+    if (!dob) return undefined;
+    const birth = new Date(dob);
+    if (Number.isNaN(birth.getTime())) return undefined;
+    const now = new Date();
+    let age = now.getFullYear() - birth.getFullYear();
+    const hasHadBirthdayThisYear =
+      now.getMonth() > birth.getMonth() ||
+      (now.getMonth() === birth.getMonth() && now.getDate() >= birth.getDate());
+    if (!hasHadBirthdayThisYear) age -= 1;
+    return age;
+  }
+
   /** Seeded pseudo-random face-match % — stable per submission id, for demo realism, never biometric. */
   private seededFaceMatchPercent(seed: string): number {
     const hash = crypto.createHash('sha256').update(seed).digest();
@@ -79,29 +99,33 @@ export class AutoChecksService {
     return 55 + (n % 45);
   }
 
-  run(submissionId: string, personalInfo: PersonalInfo, address: AddressInfo, documents: DocumentMeta[]): AutoCheckResult {
+  run(
+    submissionId: string,
+    personalInfo: PersonalInfo,
+    address: AddressInfo,
+    documents: DocumentNumbers,
+  ): AutoCheckResult {
     const failures: AutoCheckFailure[] = [];
     let passed = 0;
     const checks = ['NAME_MATCH', 'DOCUMENT_FORMAT', 'FACE_MATCH', 'ADDRESS_CONSISTENCY', 'RISK_FLAG'];
 
     // 1. Name match (PAN vs Aadhaar sample fields).
-    const nameSimilarity = this.stringSimilarity(personalInfo.nameOnPan ?? '', personalInfo.nameOnAadhaar ?? '');
+    const nameSimilarity = this.stringSimilarity(personalInfo.panName ?? '', personalInfo.aadhaarName ?? '');
     if (nameSimilarity >= NAME_SIMILARITY_THRESHOLD) {
       passed += 1;
     } else {
       failures.push({ check: 'NAME_MATCH', reason: 'Name mismatch PAN vs Aadhaar' });
     }
 
-    // 2. Document format sanity check.
-    const badDoc = documents.find((doc) => {
-      const ext = (doc.filename ?? '').split('.').pop()?.toLowerCase();
-      const tooLarge = (doc.sizeBytes ?? 0) > MAX_DOC_SIZE_BYTES;
-      return !ext || !ALLOWED_DOC_EXTENSIONS.includes(ext) || tooLarge;
-    });
-    if (documents.length > 0 && !badDoc) {
+    // 2. Document format sanity check — Phase 1 collects ID numbers only,
+    // never a real file, so "format" means "plausibly shaped ID number."
+    const panValid = PAN_PATTERN.test(documents.panNumber ?? '');
+    const aadhaarValid = AADHAAR_PATTERN.test(documents.aadhaarNumber ?? '');
+    if (panValid && aadhaarValid) {
       passed += 1;
     } else {
-      failures.push({ check: 'DOCUMENT_FORMAT', reason: badDoc ? `Unsupported or oversized document: ${badDoc.filename ?? 'unknown'}` : 'No documents submitted' });
+      const badOnes = [!panValid && 'PAN', !aadhaarValid && 'Aadhaar'].filter(Boolean).join(' and ');
+      failures.push({ check: 'DOCUMENT_FORMAT', reason: `${badOnes || 'Document'} number format looks invalid` });
     }
 
     // 3. Face match % — seeded pseudo-random, never real biometrics.
@@ -112,20 +136,20 @@ export class AutoChecksService {
       failures.push({ check: 'FACE_MATCH', reason: `Face match ${faceMatchPercent}% (below 80%)` });
     }
 
-    // 4. Address consistency.
-    const addressSimilarity = this.stringSimilarity(address.current ?? '', address.permanent ?? '');
-    if (!address.current || !address.permanent || addressSimilarity >= ADDRESS_SIMILARITY_THRESHOLD) {
+    // 4. Address completeness — Phase 1 collects one address only (no
+    // current-vs-permanent distinction), so "consistency" here means all
+    // required address fields were actually provided and well-formed.
+    const addressComplete = Boolean(address.line1 && address.city) && PINCODE_PATTERN.test(address.pincode ?? '');
+    if (addressComplete) {
       passed += 1;
     } else {
-      failures.push({ check: 'ADDRESS_CONSISTENCY', reason: 'Current and permanent address differ significantly' });
+      failures.push({ check: 'ADDRESS_CONSISTENCY', reason: 'Address is incomplete or PIN code is invalid' });
     }
 
     // 5. Risk flags — simple rule against sample fields, advisory only.
     const riskFlags: string[] = [];
-    if ((personalInfo.loanAmountRequested ?? 0) > 2_500_000) {
-      riskFlags.push('High-value applicant (> 25L)');
-    }
-    if ((personalInfo.age ?? 0) >= 60) {
+    const age = this.ageFromDob(personalInfo.dob);
+    if (age !== undefined && age >= SENIOR_AGE_THRESHOLD) {
       riskFlags.push('Senior customer');
     }
     // Risk flags are informational, not pass/fail, so they don't affect

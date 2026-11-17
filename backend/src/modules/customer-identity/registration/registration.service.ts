@@ -84,7 +84,7 @@ export class RegistrationService {
 
   /** Finalize a registration: creates/confirms AuthIdentity + Customer. */
   async submit(dto: SubmitRegistrationDto) {
-    if (!dto.consent) {
+    if (!dto.consentAccepted) {
       throw new BadRequestException('Consent is required to complete registration.');
     }
 

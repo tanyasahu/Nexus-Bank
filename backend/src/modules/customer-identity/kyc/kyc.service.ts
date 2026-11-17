@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { ActorType, KycStatus } from '@prisma/client';
+import { ActorType, KycStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { SaveKycDraftDto } from './dto/save-kyc-draft.dto';
@@ -41,10 +41,10 @@ export class KycService {
     });
   }
 
-  async saveDraft(dto: SaveKycDraftDto) {
-    await this.getCustomerOrThrow(dto.customerId);
+  async saveDraft(customerId: string, dto: SaveKycDraftDto) {
+    await this.getCustomerOrThrow(customerId);
 
-    let draft = await this.getActiveDraft(dto.customerId);
+    let draft = await this.getActiveDraft(customerId);
 
     if (!draft) {
       // Either first attempt, or resubmission after rejection — in both
@@ -52,12 +52,12 @@ export class KycService {
       // unlimited resubmission, no cap).
       draft = await this.prisma.kycSubmission.create({
         data: {
-          customerId: dto.customerId,
+          customerId,
           step: dto.step,
-          personalInfo: dto.personalInfo ?? {},
-          address: dto.address ?? {},
-          documents: dto.documents ?? {},
-          nominee: dto.nominee ?? undefined,
+          personalInfo: (dto.personalInfo ?? {}) as Prisma.InputJsonValue,
+          address: (dto.address ?? {}) as Prisma.InputJsonValue,
+          documents: (dto.documents ?? {}) as Prisma.InputJsonValue,
+          nominee: (dto.nominee ?? undefined) as Prisma.InputJsonValue | undefined,
           status: KycStatus.IN_PROGRESS,
         },
       });
@@ -66,16 +66,18 @@ export class KycService {
         where: { id: draft.id },
         data: {
           step: dto.step,
-          personalInfo: dto.personalInfo ?? (draft.personalInfo as object),
-          address: dto.address ?? (draft.address as object),
-          documents: dto.documents ?? (draft.documents as object),
-          nominee: dto.nominee ?? (draft.nominee as object | undefined),
+          personalInfo: (dto.personalInfo ?? (draft.personalInfo as object)) as Prisma.InputJsonValue,
+          address: (dto.address ?? (draft.address as object)) as Prisma.InputJsonValue,
+          documents: (dto.documents ?? (draft.documents as object)) as Prisma.InputJsonValue,
+          nominee: (dto.nominee ?? (draft.nominee as object | undefined)) as
+            | Prisma.InputJsonValue
+            | undefined,
         },
       });
     }
 
     await this.prisma.customer.update({
-      where: { id: dto.customerId },
+      where: { id: customerId },
       data: { kycStatus: KycStatus.IN_PROGRESS, registrationStep: null },
     });
 
@@ -92,16 +94,16 @@ export class KycService {
 
     const autoCheckResult = this.autoChecks.run(
       draft.id,
-      draft.personalInfo as Record<string, unknown>,
-      draft.address as Record<string, unknown>,
-      Array.isArray(draft.documents) ? (draft.documents as unknown[]) : [],
+      draft.personalInfo as never,
+      draft.address as never,
+      draft.documents as never,
     );
 
     const updated = await this.prisma.kycSubmission.update({
       where: { id: draft.id },
       data: {
         status: KycStatus.PENDING_REVIEW,
-        autoChecks: autoCheckResult as unknown as object,
+        autoChecks: autoCheckResult as unknown as Prisma.InputJsonValue,
       },
     });
 

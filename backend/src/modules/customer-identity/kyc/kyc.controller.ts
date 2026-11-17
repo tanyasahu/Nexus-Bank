@@ -1,24 +1,24 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post } from '@nestjs/common';
 import { KycService } from './kyc.service';
 import { SaveKycDraftDto } from './dto/save-kyc-draft.dto';
-import { SubmitKycDto } from './dto/submit-kyc.dto';
+import { CurrentCustomer } from '../common/decorators/current-customer.decorator';
 
 @Controller('kyc')
 export class KycController {
   constructor(private readonly kycService: KycService) {}
 
-  @Get('status/:customerId')
-  getStatus(@Param('customerId') customerId: string) {
+  @Get('status')
+  getStatus(@CurrentCustomer() customerId: string) {
     return this.kycService.getStatus(customerId);
   }
 
   @Post('draft')
-  saveDraft(@Body() dto: SaveKycDraftDto) {
-    return this.kycService.saveDraft(dto);
+  saveDraft(@CurrentCustomer() customerId: string, @Body() dto: SaveKycDraftDto) {
+    return this.kycService.saveDraft(customerId, dto);
   }
 
   @Post('submit')
-  submit(@Body() dto: SubmitKycDto) {
-    return this.kycService.submit(dto.customerId);
+  submit(@CurrentCustomer() customerId: string) {
+    return this.kycService.submit(customerId);
   }
 }

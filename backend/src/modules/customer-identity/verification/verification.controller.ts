@@ -1,29 +1,30 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import { VerificationService } from './verification.service';
-import { ConfirmEmailDto, SendEmailDto } from './dto/confirm-email.dto';
-import { ConfirmOtpDto, SendOtpDto } from './dto/confirm-otp.dto';
+import { ConfirmEmailDto } from './dto/confirm-email.dto';
+import { ConfirmOtpDto } from './dto/confirm-otp.dto';
+import { CurrentCustomer } from '../common/decorators/current-customer.decorator';
 
 @Controller('verification')
 export class VerificationController {
   constructor(private readonly verificationService: VerificationService) {}
 
   @Post('email/send')
-  sendEmail(@Body() dto: SendEmailDto) {
-    return this.verificationService.sendEmailVerification(dto.customerId);
+  sendEmail(@CurrentCustomer() customerId: string) {
+    return this.verificationService.sendEmailVerification(customerId);
   }
 
   @Post('email/confirm')
-  confirmEmail(@Body() dto: ConfirmEmailDto) {
-    return this.verificationService.confirmEmail(dto.customerId, dto.token);
+  confirmEmail(@CurrentCustomer() customerId: string, @Body() dto: ConfirmEmailDto) {
+    return this.verificationService.confirmEmail(customerId, dto.token);
   }
 
   @Post('mobile/send-otp')
-  sendOtp(@Body() dto: SendOtpDto) {
-    return this.verificationService.sendMobileOtp(dto.customerId);
+  sendOtp(@CurrentCustomer() customerId: string) {
+    return this.verificationService.sendMobileOtp(customerId);
   }
 
   @Post('mobile/confirm-otp')
-  confirmOtp(@Body() dto: ConfirmOtpDto) {
-    return this.verificationService.confirmMobileOtp(dto.customerId, dto.otp);
+  confirmOtp(@CurrentCustomer() customerId: string, @Body() dto: ConfirmOtpDto) {
+    return this.verificationService.confirmMobileOtp(customerId, dto.otp);
   }
 }

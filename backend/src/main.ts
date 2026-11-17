@@ -1,9 +1,11 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  app.use(cookieParser());
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -11,8 +13,11 @@ async function bootstrap() {
       transform: true,
     }),
   );
-  app.enableCors();
-  const port = process.env.PORT ? Number(process.env.PORT) : 3000;
+  app.enableCors({
+    origin: process.env.FRONTEND_URL ?? 'http://localhost:3000',
+    credentials: true,
+  });
+  const port = process.env.PORT ? Number(process.env.PORT) : 3001;
   await app.listen(port);
   // eslint-disable-next-line no-console
   console.log(`NEXUS BANK backend (Module 01) listening on port ${port}`);

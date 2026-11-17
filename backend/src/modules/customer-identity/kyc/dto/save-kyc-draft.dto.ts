@@ -1,10 +1,14 @@
-import { IsIn, IsObject, IsOptional, IsUUID } from 'class-validator';
+import { IsNotEmpty, IsObject, IsOptional, IsString } from 'class-validator';
 
+/**
+ * `step` is the frontend's current step label ("1".."5" — see
+ * app/onboarding/kyc/[step]/page.tsx) — stored as-is for resume purposes,
+ * not validated against a fixed enum, since the frontend owns the step
+ * sequence (same approach as registration/dto/save-draft.dto.ts).
+ */
 export class SaveKycDraftDto {
-  @IsUUID()
-  customerId!: string;
-
-  @IsIn(['PERSONAL_INFO', 'ADDRESS', 'DOCUMENTS', 'NOMINEE', 'REVIEW'])
+  @IsString()
+  @IsNotEmpty()
   step!: string;
 
   @IsObject()

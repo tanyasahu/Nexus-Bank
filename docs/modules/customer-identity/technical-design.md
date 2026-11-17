@@ -130,11 +130,13 @@ verification API call (SOW §7):
 
 | Check | Simulated rule |
 |---|---|
-| Name match (PAN vs. Aadhaar, sample fields) | String-similarity on the two sample name fields in the submission; mismatch if similarity < threshold |
-| Document format | File extension/size sanity check on uploaded sample documents |
+| Name match (PAN vs. Aadhaar, sample fields) | String-similarity on `personalInfo.panName` vs `personalInfo.aadhaarName`; mismatch if similarity < threshold |
+| Document format | Phase 1 never collects real files — regex sanity check on the submitted PAN/Aadhaar **numbers** (`documents.panNumber`/`documents.aadhaarNumber`) instead |
 | Face match % | A fixed/seeded pseudo-random value in a plausible range, stored per submission for demo realism — never a real biometric comparison |
-| Address consistency | String comparison between submitted address and any other sample address field |
-| Risk flag (e.g. "loan > 25L", "senior customer") | Simple rule against submitted sample fields |
+| Address consistency | Completeness check on the single address collected (`address.line1`/`city`/`pincode`) — Phase 1 collects one address, not a current-vs-permanent pair |
+| Risk flag (e.g. "senior customer") | Simple rule derived from `personalInfo.dob`; the loan-amount risk flag shown in the UI reference's admin queue applies to loan-application KYC, not new-account KYC, and isn't produced by this module |
+
+Field names above are the actual shapes `frontend/app/onboarding/kyc/[step]/page.tsx` sends — kept in sync here deliberately after a real end-to-end smoke test caught a mismatch between an earlier draft of this spec and what was actually built (see `.claude/memory/session-log.md`, 2026-11-17 Playwright/TDD entry).
 
 Results are stored on `KycSubmission.autoChecks` as
 `{ passed: number, total: number, failures: [{ check, reason }] }` and

@@ -43,6 +43,30 @@ blocked/waiting on the human, and any new decisions made that still need
 an ADR written. Keep entries dated and terse — this file is read at the
 start of every future session, so it must stay scannable.
 
+## Testing (ADR-0008)
+
+- Write backend business-logic tests (state machines, activation,
+  auto-checks, uniqueness) test-first — see
+  `docs/architecture/adr/0008-testing-strategy.md`.
+- Every REST endpoint needs an integration test, not just a unit test on
+  its service — the bugs that actually occur in this project are at the
+  layer boundary (DTO shape, session wiring, routing), which isolated
+  unit tests cannot catch.
+- Playwright (`frontend/e2e/`) covers the customer-facing UI contract.
+  UI-only specs must not require a live backend; full-stack specs
+  (`*-api.spec.ts`) do, and exist specifically to guard against
+  cross-layer contract drift.
+- **Before calling any module "done," run a real end-to-end smoke test**
+  against a live database. Type-checking and unit tests passing is not
+  sufficient evidence the system works end-to-end.
+
+## Secrets (ADR-0009)
+
+Never commit `.env`/`.env.local`/anything with a real credential — only
+`.env.example` with placeholders. See
+`docs/architecture/adr/0009-secrets-management.md` for the full policy
+and the non-optional checklist before any production rollout.
+
 ## Module workflow
 
 Each module goes: business requirements → ADRs for open questions →
