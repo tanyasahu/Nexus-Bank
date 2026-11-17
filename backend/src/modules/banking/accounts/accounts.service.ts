@@ -58,6 +58,20 @@ export class AccountsService {
    * activation event and the self-heal path in `ensureInitialAccount`.
    */
   async openInitial(customerId: string) {
+    // Two customers with the same name activating concurrently both pick the
+    // same free UPI id (lookup-then-insert under different per-customer
+    // locks); the loser hits a unique-constraint error. Retry picks the next id.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.openInitialOnce(customerId);
+      } catch (e) {
+        const unique = e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
+        if (!unique || attempt >= 5) throw e;
+      }
+    }
+  }
+
+  private async openInitialOnce(customerId: string) {
     const opened = await this.prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${customerId}))`;
