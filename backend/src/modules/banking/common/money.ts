@@ -19,7 +19,18 @@ export function newReference(now: Date): string {
 /** Simulated rail reference (UTR) for external payments — never a real one. */
 export const newUtr = () => digits(12);
 
+/** Bank accounts (SAVINGS/CURRENT/SALARY): numeric, "50" + 10 digits. */
 export const newAccountNumber = () => `50${digits(10)}`;
+
+/**
+ * Module 03 ledger accounts are deliberately non-numeric so they can never
+ * match a numeric payee/account-number lookup (cards-loans-deposits TD §7,
+ * §9.2 item 2). CREDIT_CARD: "CC-" + 8 random digits (caller ensures unique).
+ */
+export const newCreditCardAccountNumber = () => `CC-${digits(8)}`;
+
+/** DEPOSIT ledger account number: "DP-" + the deposit number (TD §7). */
+export const depositAccountNumber = (depositNumber: string) => `DP-${depositNumber}`;
 
 export const newCustomerNumber = () => `NX${digits(8)}`;
 

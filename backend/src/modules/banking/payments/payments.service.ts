@@ -6,6 +6,7 @@ import { AuditService } from '../../customer-identity/audit/audit.service';
 import { AccountsService } from '../accounts/accounts.service';
 import { BeneficiariesService } from '../beneficiaries/beneficiaries.service';
 import { BankingBootstrapService, SYSTEM } from '../bootstrap/banking-bootstrap.service';
+import { bankAccountTypeFilter } from '../common/account-types';
 import { billAmountPaise, isValidUpiId } from '../common/banking-rules';
 import { istStartOfDay, maskAccount, newReference, newUtr, toNum } from '../common/money';
 import { BankingRuleError } from '../common/rule-error';
@@ -72,7 +73,8 @@ export class PaymentsService {
       const c = await this.prisma.customer.findUnique({ where: { upiId: id } });
       if (!c) throw new BankingRuleError('INVALID_UPI_ID', 'No NEXUS customer has this UPI ID.');
       if (c.id === customerId) throw new BankingRuleError('SAME_ACCOUNT', 'This is your own UPI ID.');
-      const primary = await this.prisma.account.findFirst({ where: { customerId: c.id, isPrimary: true, status: 'ACTIVE' } });
+      // The payee's primary BANK account only (TD §9.2 item 2).
+      const primary = await this.prisma.account.findFirst({ where: { customerId: c.id, isPrimary: true, status: 'ACTIVE', type: bankAccountTypeFilter() } });
       if (!primary) throw new BankingRuleError('INVALID_UPI_ID', 'This UPI ID can’t receive money right now.');
       return { upiId: id, payeeName: `${c.firstName} ${c.lastName}`, internal: true, accountId: primary.id };
     }

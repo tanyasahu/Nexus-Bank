@@ -3,6 +3,7 @@ import { ActorType, JournalType } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../customer-identity/audit/audit.service';
 import { BankingBootstrapService, SYSTEM } from '../bootstrap/banking-bootstrap.service';
+import { bankAccountTypeFilter } from '../common/account-types';
 import { accrueMilliPaise, quarterEndOnOrAfter } from '../common/banking-rules';
 import { LedgerService } from '../ledger/ledger.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -30,7 +31,8 @@ export class InterestService {
   async run() {
     const today = utcDay(this.clock.now());
     const accounts = await this.prisma.account.findMany({
-      where: { type: { not: 'SYSTEM' }, status: 'ACTIVE', interestRateBps: { gt: 0 } },
+      // Bank accounts only (TD §9.2 item 11): card/deposit ledger accounts have rate 0 anyway.
+      where: { type: bankAccountTypeFilter(), status: 'ACTIVE', interestRateBps: { gt: 0 } },
     });
     for (const a of accounts) {
       let day = utcDay(a.lastAccruedOn ?? a.openedAt);

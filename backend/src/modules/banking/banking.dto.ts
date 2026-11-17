@@ -1,11 +1,12 @@
 import { Type } from 'class-transformer';
+import { BANK_ACCOUNT_TYPES, BankAccountType } from './common/account-types';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsPositive, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 
 const MODES = ['INTERNAL', 'NEFT', 'IMPS', 'RTGS'] as const;
 
 export class OpenAccountDto {
-  @IsIn(['SAVINGS', 'CURRENT', 'SALARY'])
-  type!: 'SAVINGS' | 'CURRENT' | 'SALARY';
+  @IsIn([...BANK_ACCOUNT_TYPES])
+  type!: BankAccountType;
 }
 
 export class PreferencesDto {

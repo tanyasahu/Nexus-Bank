@@ -34,3 +34,17 @@ describe('InterestService.run — audit', () => {
     );
   });
 });
+
+// cards-loans-deposits technical-design §9.2 item 11: belt-and-braces — CREDIT_CARD
+// and DEPOSIT accounts never enter the savings-interest job, even with a rate set.
+describe('InterestService.run — bank accounts only', () => {
+  it('selects only SAVINGS, CURRENT and SALARY accounts', async () => {
+    const prisma = { account: { findMany: jest.fn(async () => []), update: jest.fn() } };
+    const clock = { now: () => new Date('2026-10-02T06:00:00Z') };
+    const svc = new InterestService(prisma as never, {} as never, {} as never, {} as never, clock as never, {} as never);
+    await svc.run();
+    expect(prisma.account.findMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({ type: { in: ['SAVINGS', 'CURRENT', 'SALARY'] }, status: 'ACTIVE' }),
+    });
+  });
+});

@@ -12,7 +12,7 @@ describe('AccountsService.openInitial retry on unique-constraint clash', () => {
     new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test' });
 
   function service() {
-    const svc = new AccountsService({} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
+    const svc = new AccountsService({} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
     const once = jest.fn();
     (svc as unknown as { openInitialOnce: jest.Mock }).openInitialOnce = once;
     return { svc, once };
