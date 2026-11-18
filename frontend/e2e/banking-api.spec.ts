@@ -121,7 +121,7 @@ test("statements page renders for the customer's account", async ({ page }) => {
   await activatedCustomer(page);
   await page.goto("/statements");
   await expect(page.getByRole("heading", { name: "Statements" })).toBeVisible();
-  await expect(page.getByLabel("Account")).toBeVisible();
+  await expect(page.getByLabel("Account", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Last month" })).toBeVisible();
   await expect(page.getByRole("button", { name: "PDF" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Download" })).toBeEnabled();

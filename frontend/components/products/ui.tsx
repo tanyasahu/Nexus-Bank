@@ -192,7 +192,7 @@ export function SandboxBadge({ children = "Sandbox" }: { children?: React.ReactN
 
 export function StatTile({ label, children, testId }: { label: string; children: React.ReactNode; testId?: string }) {
   return (
-    <div className="min-w-0 rounded-card border border-border bg-white p-4 shadow-e1" data-testid={testId}>
+    <div className="min-w-0 rounded-card border border-border bg-white p-4" data-testid={testId}>
       <p className="text-small text-body-secondary">{label}</p>
       <p className="mt-1 text-h2 font-semibold text-ink-900 break-words">{children}</p>
     </div>

@@ -3,26 +3,60 @@
 @tailwind utilities;
 
 /*
- * Comfort mode (design system v2, ADR-0013): text +20% via the root font
- * size (all type and spacing tokens are rem-based), 64px primary controls,
- * no customer-facing text below 14px.
+ * Type scale, design system v2 (docs/source-design/project/Refresh.dc.html §3):
+ *   Balance 40/700 · Page title 32/700 · Section title 22/700 · Body 16/26 ·
+ *   Secondary 15/22 · Label (min) 14/20 600 · Button 17/600 on 56px (secondary
+ *   48px). Nothing a customer must read is below 14px.
  */
 :root {
-  --control-h: 2.75rem;
+  --fs-display: 2.5rem;    --lh-display: 3rem;
+  --fs-h1: 2rem;           --lh-h1: 2.5rem;
+  --fs-h2: 1.375rem;       --lh-h2: 1.75rem;
+  --fs-h3: 1.125rem;       --lh-h3: 1.625rem;
+  --fs-body: 1rem;         --lh-body: 1.625rem;
+  --fs-small: 0.9375rem;   --lh-small: 1.375rem;
+  --fs-label: 0.875rem;    --lh-label: 1.25rem;
+  --fs-button: 1.0625rem;
+  --control-h: 3rem;   /* 48px: v2 minimum target (inputs, secondary) */
+  --button-h: 3.5rem;  /* 56px primary button */
+  --button-r: 14px;
 }
 
+/*
+ * Comfort mode (Refresh §5 + MobileComfort, ADR-0013): "Text +20%, buttons
+ * 64px, spacing +50%. Amounts at 48px." The 120% root scales every rem token
+ * (type and spacing); the variables below are re-expressed against that root
+ * so each style lands on Refresh's comfort column exactly:
+ *   Balance 48 · Page title 36 · Section 26 · Body 19/30 · Secondary 17/26 ·
+ *   Label 16/22 · Button 19 on 64px.
+ */
 html[data-comfort="true"] {
-  font-size: 120%;
-  --control-h: 4rem;
+  font-size: 120%; /* 1rem = 19.2px */
+  --fs-display: 2.5rem;    --lh-display: 3.125rem;   /* 48 / 60 */
+  --fs-h1: 1.875rem;       --lh-h1: 2.375rem;        /* 36 / 46 */
+  --fs-h2: 1.354rem;       --lh-h2: 1.771rem;        /* 26 / 34 */
+  --fs-h3: 1.146rem;       --lh-h3: 1.563rem;        /* 22 / 30 */
+  --fs-body: 0.99rem;      --lh-body: 1.5625rem;     /* 19 / 30 */
+  --fs-small: 0.885rem;    --lh-small: 1.354rem;     /* 17 / 26 */
+  --fs-label: 0.833rem;    --lh-label: 1.146rem;     /* 16 / 22 */
+  --fs-button: 0.99rem;                              /* 19 */
+  --control-h: 3.3333rem;                            /* 64px */
+  --button-h: 3.3333rem;                             /* 64px */
+  --button-r: 16px;
 }
 
 @layer base {
   body {
     @apply bg-canvas text-ink-900 font-sans text-body antialiased;
   }
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* v2 focus ring: 4px royal at 25% (Refresh §4 "Focus ring 4px"). */
   :focus-visible {
-    outline: 4px solid rgba(49, 92, 245, 0.35);
+    outline: 2px solid #315cf5;
     outline-offset: 2px;
+    box-shadow: 0 0 0 6px rgba(49, 92, 245, 0.25);
   }
 }
 
