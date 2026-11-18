@@ -403,6 +403,7 @@ GET /admin/accounts/:id
 
 AdminPosting = { id, journalEntryId, reference, journalType, valueDate, createdAt, description,
                  narration, amountPaise (signed), balanceAfterPaise }
+   // valueDate (here and on AdminJournalRow) is the stored instant as an ISO timestamp, not a date-only string
 GET /admin/accounts/:id/postings?from&to&type=all|credit|debit&page&pageSize   (newest first; pageSize default 25)
 → Page<AdminPosting>
 ```
@@ -442,15 +443,15 @@ GET /admin/payments/:id
 ```
 AdminJournalRow = { id, reference, type: JournalType, description, category|null, valueDate, createdAt,
     amountPaise,            // sum of positive postings
-    postingCount, customers: CustomerRef[] }   // distinct owners of touched customer accounts, max 3
+    postingCount, balanced: boolean,          // balanced = sum of all postings is zero
+    customers: CustomerRef[] }                // distinct owners of touched customer accounts, max 3
 GET /admin/ledger?q&type&from&to&accountId&customerId&sort&page&pageSize
    q: reference, description, an account number touched. from/to filter `valueDate`. type: comma list of JournalType.
    sort: createdAt_desc (default) | amount_desc
 → Page<AdminJournalRow>
 
 AdminJournalDetail = AdminJournalRow & {
-    sumPaise: number,       // sum of all postings, must be 0
-    balanced: boolean,      // sumPaise === 0
+    sumPaise: number,       // sum of all postings, must be 0 (`balanced` itself is on AdminJournalRow)
     payment: { id, reference }|null,
     postings: { id, account: { id, label, type, systemCode|null, customer: CustomerRef|null },
                 amountPaise (signed), balanceAfterPaise, narration }[] }
@@ -486,9 +487,12 @@ GET /admin/cards/:id
 AdminLoanRow = { id, loanNumber, customer: CustomerRef, productCode, productName, principalPaise,
     outstandingPrincipalPaise, rateBps, tenureMonths, emiPaise, status: "ACTIVE"|"CLOSED",
     closeReason: "REPAID"|"FORECLOSED"|null, disbursedOn, nextDueDate|null,
-    overdue: boolean, daysPastDue: number, overdueAmountPaise }
+    overdue: boolean, daysPastDue: number, overdueAmountPaise,
+    lastFailureReason: string|null, customerStatus: CustomerStatus }
    // daysPastDue = businessDate − dueDate of the oldest OVERDUE instalment (0 if none)
    // overdueAmountPaise = sum of emiPaise of OVERDUE instalments
+   // lastFailureReason = failureText of the newest FAILED repayment attempt, only while the loan is overdue, else null
+   // customerStatus = the borrower's current status (so the Overdue tab needs no per-row request)
 GET /admin/loans?q&status&productCode&overdue&customerId&sort&page&pageSize
    q: loan number, customer name or number. overdue: true. sort: disbursedOn_desc (default) | outstanding_desc | dpd_desc
 → Page<AdminLoanRow> & { counts: { total, active, closed, overdue }, outstandingPrincipalPaise }
@@ -560,8 +564,15 @@ unchanged.
 
 ### 5.9 Applications (existing, cards-loans-deposits TD §5.6; deltas only)
 
-- `GET /admin/applications` gains `q` (reference, customer name or number) and
-  `customerId`. `status` accepts any comma list of `SUBMITTED, UNDER_REVIEW,
+- `GET /admin/applications` gains `q` (reference, customer name or number),
+  `customerId` and `productCode` (comma list of `PL, HL, VL, ED, CC_SIGNATURE`; 400 otherwise).
+- The application detail (and each list item) gains `eligibilityChecks:
+  { label, result: "PASS"|"REVIEW"|"FAIL", detail }[]`, derived from the stored
+  `recommendationReasons` and auto-check snapshot (nothing recomputed): Age, Credit
+  score, then Repayment burden (FOIR) for loans or Monthly income for cards; a
+  pre-approved offer has one PASS check "Pre-approved offer"; an unknown reason code
+  becomes a REVIEW check with a readable label. `recommendationReasons` stays.
+  Code: `applications/eligibility-checks.ts`. `status` accepts any comma list of `SUBMITTED, UNDER_REVIEW,
   APPROVED, DECLINED, DISBURSED` (default unchanged: SUBMITTED,UNDER_REVIEW).
 - `POST /admin/applications/:id/approve` adds 422 `CUSTOMER_RESTRICTED` when the
   customer's status is not ACTIVE (checked inside the existing locked

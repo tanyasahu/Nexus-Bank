@@ -230,3 +230,46 @@ describe('GET /admin/deposits and /:id', () => {
     expect((await get(COMPLIANCE, `/admin/deposits/${fd.id}`)).body.code).toBe('PERMISSION_DENIED');
   });
 });
+
+describe('GET /admin/applications: productCode filter and eligibilityChecks (TD §5.9)', () => {
+  it('filters by productCode and returns structured checks beside the free-text reasons', async () => {
+    const c = await newCustomer(ctx, 'Appera');
+    const mk = (productCode: 'PL' | 'HL', reasons: string[]) =>
+      ctx.prisma.application.create({
+        data: {
+          reference: `NXL-IT-${randomUUID().slice(0, 10)}`,
+          customerId: c.id,
+          type: 'LOAN',
+          productCode,
+          amountPaise: 10_000_000n,
+          tenureMonths: 12,
+          rateBps: 1200,
+          emiPaise: 888_000n,
+          sandboxScore: 700,
+          ageYears: 30,
+          existingEmiPaise: 0n,
+          foirBps: 5500,
+          monthlyIncomePaise: 8_000_000n,
+          recommendation: 'REFER',
+          recommendationReasons: reasons,
+          submittedAt: new Date(),
+          idempotencyKey: randomUUID(),
+        },
+      });
+    const pl = await mk('PL', ['SCORE_680_749', 'FOIR_50_65']);
+    await mk('HL', ['SCORE_680_749', 'FOIR_50_65']);
+    const list = await get(CREDIT, `/admin/applications?customerId=${c.id}&productCode=PL`);
+    expect(list.status).toBe(200);
+    expect(list.body.items.map((i: { id: string }) => i.id)).toEqual([pl.id]);
+    expect((await get(CREDIT, `/admin/applications?customerId=${c.id}&productCode=PL,HL`)).body.total).toBe(2);
+    expect((await get(CREDIT, '/admin/applications?productCode=ZZ')).status).toBe(400);
+    const d = await get(CREDIT, `/admin/applications/${pl.id}`);
+    expect(d.body.recommendationReasons).toEqual(['SCORE_680_749', 'FOIR_50_65']);
+    expect(d.body.eligibilityChecks.map((x: { label: string; result: string }) => [x.label, x.result])).toEqual([
+      ['Age', 'PASS'],
+      ['Credit score', 'REVIEW'],
+      ['Repayment burden (FOIR)', 'REVIEW'],
+    ]);
+    expect(Object.keys(d.body.eligibilityChecks[0]).sort()).toEqual(['detail', 'label', 'result']);
+  });
+});

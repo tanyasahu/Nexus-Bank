@@ -9,7 +9,8 @@ import { SandboxClock } from '../../banking/sandbox/sandbox-clock.service';
 import { CustomerStatusService } from '../../customer-identity/customer-status/customer-status.service';
 import { AuditService } from '../../customer-identity/audit/audit.service';
 import { AdminContext, adminAudit, permissionDenied } from '../../customer-identity/admin-rbac/admin-identity';
-import { parsePaging, parseString } from '../../admin-console/common/admin-query';
+import { parseCsvEnum, parsePaging, parseString } from '../../admin-console/common/admin-query';
+import { eligibilityChecks } from './eligibility-checks';
 import { customerIdsMatching } from '../../admin-console/common/refs';
 import { lockCustomer } from '../product-actions/product-actions.service';
 import { APPLICATION_APPROVERS, ApplicationApprover } from './application-approvers';
@@ -27,6 +28,7 @@ export interface ListQuery {
   recommendation?: string;
   q?: string;
   customerId?: string;
+  productCode?: string;
   page?: number | string;
   pageSize?: number | string;
 }
@@ -79,6 +81,13 @@ export class ApplicationAdminService {
       foirBps: a.foirBps,
       recommendation: a.recommendation,
       recommendationReasons: (a.recommendationReasons as string[]) ?? [],
+      eligibilityChecks: eligibilityChecks({
+        ageYears: a.ageYears,
+        sandboxScore: a.sandboxScore,
+        foirBps: a.foirBps,
+        monthlyIncomePaise: toNum(a.monthlyIncomePaise),
+        recommendationReasons: (a.recommendationReasons as string[]) ?? [],
+      }),
       recommendedLimitPaise: toNum(a.recommendedLimitPaise),
       decidedBy: a.decidedByAdminId ? { id: a.decidedByAdminId, name: admin?.name ?? a.decidedByAdminId, role: a.decidedByRole } : null,
       decisionNote: a.decisionNote,
@@ -102,10 +111,12 @@ export class ApplicationAdminService {
     const text = parseString(q.q, 'q');
     const customerId = parseString(q.customerId, 'customerId');
     if (customerId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(customerId)) throw new BadRequestException('customerId must be a customer id.');
+    const productCodes = parseCsvEnum(q.productCode, ['PL', 'HL', 'VL', 'ED', 'CC_SIGNATURE'] as const, 'productCode');
     const matching = text ? await customerIdsMatching(this.prisma, text) : [];
     const where: Prisma.ApplicationWhereInput = {
       type: { in: types },
       ...(customerId ? { customerId } : {}),
+      ...(productCodes ? { productCode: { in: productCodes } } : {}),
       ...(text ? { OR: [{ reference: { contains: text, mode: 'insensitive' } }, { customerId: { in: matching } }] } : {}),
       status: { in: statuses },
       ...(q.recommendation && RECS.includes(q.recommendation as Recommendation) ? { recommendation: q.recommendation as Recommendation } : {}),
