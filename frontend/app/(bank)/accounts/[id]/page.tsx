@@ -169,7 +169,7 @@ function BalanceHistory({ id }: { id: string }) {
     <section aria-labelledby="bal-hist" className="rounded-card border border-border bg-white p-5 shadow-e1 lg:col-span-2">
       <div className="flex items-center justify-between mb-3">
         <h2 id="bal-hist" className="text-h3 text-ink-900">Balance history</h2>
-        <div role="group" aria-label="Period" className="inline-flex rounded-control bg-canvas p-1 gap-1">
+        <div role="group" aria-label="Period" className="inline-flex max-w-full flex-wrap rounded-control bg-canvas p-1 gap-1">
           {([3, 6, 12] as const).map((m) => (
             <button key={m} type="button" aria-pressed={months === m} onClick={() => setMonths(m)} className={cn("rounded-control px-3 py-1 text-small font-medium", months === m ? "bg-white text-ink-900 shadow-e1" : "text-slate-600")}>
               {m}M

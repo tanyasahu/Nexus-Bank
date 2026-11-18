@@ -3,10 +3,19 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 export const API_URL = process.env.API_URL ?? "http://localhost:3001";
 
+/**
+ * Admin calls must name a seeded admin holding the route's permission
+ * (ADR-0026): unknown names get 403 ADMIN_UNKNOWN. Neha Kulkarni is the
+ * seeded Compliance Officer (kyc.review + sandbox.control); use
+ * CREDIT_ADMIN for application review (loans.approve, cards.approve).
+ */
+export const KYC_ADMIN = "Neha Kulkarni";
+export const CREDIT_ADMIN = "Karan Malhotra";
+
 /** Full-stack specs call this in beforeAll so they skip, not fail, when no backend is running. */
 export async function skipIfBackendDown(request: APIRequestContext) {
   const res = await request
-    .get(`${API_URL}/admin/kyc/queue`, { headers: { "x-admin-id": "health-check" }, failOnStatusCode: false })
+    .get(`${API_URL}/admin/kyc/queue`, { headers: { "x-admin-id": KYC_ADMIN }, failOnStatusCode: false })
     .catch(() => null);
   test.skip(!res || !res.ok(), `Backend not reachable at ${API_URL} — skipping full-stack test.`);
 }
@@ -44,7 +53,6 @@ export async function registerAndVerify(page: Page, customer = uniqueCustomer())
   await page.getByLabel("Last name").fill(customer.lastName);
   await page.getByLabel("Email address").fill(customer.email);
   await page.getByLabel("Mobile number").fill(customer.mobile);
-  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Create password").fill(customer.password);
   await page.getByLabel(/I agree to the Terms/).check();
   await page.getByRole("button", { name: "Create account" }).click();
@@ -58,8 +66,8 @@ export async function registerAndVerify(page: Page, customer = uniqueCustomer())
 
   await page.getByRole("link", { name: "Verify now" }).click();
   await expect(page).toHaveURL(/\/onboarding\/verify-mobile/);
-  await page.getByLabel("One-time password").fill(await readDevCode(page, "dev-mobile-otp"));
-  await page.getByRole("button", { name: "Verify mobile number" }).click();
+  await page.getByLabel("Digit 1").fill(await readDevCode(page, "dev-mobile-otp"));
+  await page.getByRole("button", { name: "Verify mobile" }).click();
   await expect(page).toHaveURL(/\/onboarding\/status/);
 
   return customer;
@@ -86,7 +94,7 @@ export async function activatedCustomer(page: Page, customer = uniqueCustomer())
   expect(submitted.ok()).toBe(true);
   const { id } = await submitted.json();
   const approved = await page.request.post(`${API_URL}/admin/kyc/${id}/approve`, {
-    headers: { "x-admin-id": "Playwright Admin" },
+    headers: { "x-admin-id": KYC_ADMIN },
     data: { note: "e2e" },
   });
   expect(approved.ok()).toBe(true);

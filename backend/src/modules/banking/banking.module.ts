@@ -8,6 +8,7 @@ import { BankingController } from './banking.controller';
 import { BeneficiariesService } from './beneficiaries/beneficiaries.service';
 import { BankingBootstrapService } from './bootstrap/banking-bootstrap.service';
 import { IdempotencyService } from './common/idempotency.service';
+import { COMING_UP_PROVIDERS, Registry, SCHEDULED_JOBS } from './common/registries';
 import { InterestService } from './interest/interest.service';
 import { LedgerService } from './ledger/ledger.service';
 import { NotificationsService } from './notifications/notifications.service';
@@ -18,6 +19,12 @@ import { SandboxController } from './sandbox/sandbox.controller';
 import { SchedulerService } from './sandbox/scheduler.service';
 import { SchedulesService } from './schedules/schedules.service';
 
+/**
+ * Module 02 — Banking. Module 03 (cards-loans-deposits) imports this module and
+ * plugs into the two registries; this module never imports Module 03 and uses
+ * no forwardRef (cards-loans-deposits technical-design §9.2 items 9, 10, 12).
+ * PaymentsService is deliberately not exported.
+ */
 @Module({
   imports: [AuditModule],
   controllers: [BankingController, SandboxController],
@@ -37,7 +44,20 @@ import { SchedulesService } from './schedules/schedules.service';
     InterestService,
     SchedulerService,
     IdempotencyService,
+    // Fresh per application instance (useFactory, not a shared useValue).
+    { provide: SCHEDULED_JOBS, useFactory: () => new Registry() },
+    { provide: COMING_UP_PROVIDERS, useFactory: () => new Registry() },
   ],
-  exports: [AccountsService, LedgerService],
+  exports: [
+    AccountsService,
+    LedgerService,
+    OtpService,
+    NotificationsService,
+    IdempotencyService,
+    SandboxClock,
+    BankingBootstrapService,
+    SCHEDULED_JOBS,
+    COMING_UP_PROVIDERS,
+  ],
 })
 export class BankingModule {}

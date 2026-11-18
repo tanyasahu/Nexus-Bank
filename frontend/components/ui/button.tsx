@@ -3,23 +3,31 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
+// Design system v2 buttons (Refresh.dc.html §4): 600 weight, radius 12-14px,
+// primary gets a soft coloured shadow, secondary a 1.5px #B6C0D4 outline,
+// 4px focus ring. Minimum target 48px, 64px in comfort mode (--control-h).
 const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-nowrap rounded-control text-body font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control text-button font-semibold transition-colors focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
-        primary: "bg-royal-blue text-white hover:bg-[#2748d4]",
-        secondary: "bg-white text-deep-navy border border-border hover:bg-canvas",
-        danger: "bg-error text-white hover:bg-[#a8241f]",
-        ghost: "text-royal-blue hover:underline underline-offset-4 px-0",
+        primary: "bg-royal-blue text-white shadow-primary hover:bg-royal-blue-ink",
+        secondary: "bg-white text-deep-navy border-[1.5px] border-border-strong hover:bg-canvas",
+        danger: "bg-error text-white hover:bg-[#A52422]",
+        gold: "bg-gold text-deep-navy font-bold hover:bg-[#E89A1A]",
+        ghost: "text-royal-blue-ink hover:text-module-accounts-ink hover:underline underline-offset-4 px-0",
       },
       size: {
-        // min-height follows --control-h: 44px standard, 64px in comfort mode (ADR-0013).
-        default: "min-h-control h-auto py-2 px-5",
-        sm: "min-h-9 h-auto py-1.5 px-4 text-small",
+        // min-height follows --control-h: 48px standard, 64px in comfort mode (ADR-0013).
+        default: "min-h-[var(--button-h)] rounded-[var(--button-r)] h-auto py-2 px-6",
+        sm: "min-h-10 h-auto py-1.5 px-4 text-small",
         ghost: "h-auto p-0",
       },
     },
+    compoundVariants: [
+      // v2: secondary buttons are the 48px / 12px-radius size.
+      { variant: "secondary", size: "default", className: "min-h-control rounded-control px-5" },
+    ],
     defaultVariants: {
       variant: "primary",
       size: "default",

@@ -1,11 +1,12 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsPositive, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { BANK_ACCOUNT_TYPES, BankAccountType } from './common/account-types';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsPositive, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 
 const MODES = ['INTERNAL', 'NEFT', 'IMPS', 'RTGS'] as const;
 
 export class OpenAccountDto {
-  @IsIn(['SAVINGS', 'CURRENT', 'SALARY'])
-  type!: 'SAVINGS' | 'CURRENT' | 'SALARY';
+  @IsIn([...BANK_ACCOUNT_TYPES])
+  type!: BankAccountType;
 }
 
 export class PreferencesDto {
@@ -23,7 +24,7 @@ export class AddBeneficiaryDto {
 
 /** One DTO for all payment kinds; the service enforces per-kind requirements. */
 export class PaymentDto {
-  @IsIn(['TRANSFER', 'UPI', 'BILL']) kind!: 'TRANSFER' | 'UPI' | 'BILL';
+  @IsIn(['TRANSFER', 'UPI', 'BILL', 'CARD_BILL']) kind!: 'TRANSFER' | 'UPI' | 'BILL' | 'CARD_BILL';
   @IsString() fromAccountId!: string;
   @IsOptional() @IsString() beneficiaryId?: string;
   @IsOptional() @IsString() toOwnAccountId?: string;
@@ -31,6 +32,8 @@ export class PaymentDto {
   @IsOptional() @IsString() @MaxLength(80) upiId?: string;
   @IsOptional() @IsString() billerId?: string;
   @IsOptional() @IsString() @MaxLength(30) consumerNumber?: string;
+  /** CARD_BILL only (required there, rejected for other kinds — checked in the controller). */
+  @IsOptional() @IsUUID() cardId?: string;
   @Type(() => Number) @IsInt() @IsPositive() amountPaise!: number;
   @IsOptional() @IsString() @MaxLength(60) remarks?: string;
 }

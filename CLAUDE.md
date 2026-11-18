@@ -29,6 +29,12 @@ and KYC. No real money movement, no real verification integrations. See
   payment, KYC/identity-verification, credit-bureau, or insurance API.
   If a task seems to need one, stop and flag it — it's out of Phase 1
   scope (SOW §7).
+- **The design canvas is the UI source of truth** (owner, 2026-11-18):
+  https://claude.ai/artifact/C4S9uspahWCh3hDBkziKas. It has 28 artboards: design
+  system v1/v2, customer screens, mobile, and admin. A local copy is in
+  `docs/source-design/project/*.dc.html` (gitignored; re-download it with the
+  Artifact tool, `read` with `paths`). Match its tokens, layout and copy. The
+  older `docs/source-pdfs/ui-reference.txt` is only a text extract of it.
 - **UI reference is a primary source**, on equal footing with the SOW.
   When it unambiguously depicts behavior the SOW is silent on, that's
   the answer — don't re-litigate (see ADR-0007 for the precedent).

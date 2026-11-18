@@ -17,7 +17,7 @@ export function Money({ paise, sign, whole, className }: { paise: number; sign?:
   return <span className={cn("tabular", className)}>{formatINR(paise, { sign, whole, hide: hideAmounts })}</span>;
 }
 
-/** Status always with words (design system v2 §7), never colour alone. Plain phrases in comfort mode. */
+/** Status always with words (design system v2 §7: Done green, In progress blue, Didn’t go through red), never colour alone. Plain phrases in comfort mode. */
 export function StatusPill({ status }: { status: ActivityStatus | PaymentStatus }) {
   const { comfort } = useBanking();
   const { label, tone } = statusText(status, comfort);
@@ -25,11 +25,11 @@ export function StatusPill({ status }: { status: ActivityStatus | PaymentStatus 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-small font-medium whitespace-nowrap",
-        tone === "success" && "bg-[#E6F4EE] text-success",
-        tone === "pending" && "bg-[#FDF3E3] text-warning",
-        tone === "failed" && "bg-[#FBE9E8] text-error",
-        tone === "neutral" && "bg-canvas text-ink-700",
+        "inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-small font-semibold whitespace-nowrap",
+        tone === "success" && "bg-status-done-bg text-status-done-ink [&>svg]:text-status-done",
+        tone === "pending" && "bg-status-progress-bg text-status-progress-ink [&>svg]:text-status-progress",
+        tone === "failed" && "bg-status-failed-bg text-status-failed-ink [&>svg]:text-status-failed",
+        tone === "neutral" && "bg-status-info-bg text-status-info-ink [&>svg]:text-status-info",
       )}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden />
@@ -53,10 +53,10 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 /** Comfort rule: "Call us" on every money screen. Shown always — harmless in standard view. */
 export function CallUsNote({ text = "Not sure? Call us before you send" }: { text?: string }) {
   return (
-    <a href={`tel:${BANK_PHONE.replace(/\s/g, "")}`} className="flex items-center gap-2 rounded-card border border-border bg-white p-3 text-small text-ink-700">
-      <Phone className="h-4 w-4 text-royal-blue" aria-hidden />
+    <a href={`tel:${BANK_PHONE.replace(/\s/g, "")}`} className="flex items-center gap-2 rounded-card border border-border bg-white p-3 text-small text-ink-700 hover:bg-module-payments-bg">
+      <Phone className="h-4 w-4 text-module-payments-ink" aria-hidden />
       <span>
-        {text} · <span className="font-semibold text-royal-blue">{BANK_PHONE}</span>
+        {text} · <span className="font-bold text-module-payments-ink">{BANK_PHONE}</span>
       </span>
     </a>
   );
@@ -73,8 +73,8 @@ export function InOutChart({ data }: { data: { label: string; inPaise: number; o
     <svg viewBox={`0 0 ${w} ${h + 24}`} className="w-full h-auto" role="img" aria-label="Money in versus money out by month">
       {[0, 0.5, 1].map((f) => (
         <g key={f}>
-          <line x1={0} x2={w} y1={h - f * h} y2={h - f * h} stroke="#E3E8F2" />
-          <text x={0} y={h - f * h - 4} fontSize={11} fill="#5A6478">
+          <line x1={0} x2={w} y1={h - f * h} y2={h - f * h} stroke="#EEF1F7" />
+          <text x={0} y={h - f * h - 4} fontSize={11} fill="#3D4659">
             {formatCompact(max * f)}
           </text>
         </g>
@@ -124,8 +124,8 @@ export function BalanceLineChart({ points }: { points: { date: string; balancePa
         const v = min + (max - min) * f;
         return (
           <g key={f}>
-            <line x1={0} x2={w} y1={y(v)} y2={y(v)} stroke="#E3E8F2" />
-            <text x={2} y={y(v) - 4} fontSize={11} fill="#5A6478">
+            <line x1={0} x2={w} y1={y(v)} y2={y(v)} stroke="#EEF1F7" />
+            <text x={2} y={y(v) - 4} fontSize={11} fill="#3D4659">
               {formatCompact(v)}
             </text>
           </g>
@@ -186,7 +186,7 @@ export function OtpStep({
         onSubmit(otp);
       }}
     >
-      <div className="rounded-control bg-[#FEF4E2] border border-warning/30 p-3 text-small text-ink-900">
+      <div className="rounded-control bg-gold-bg border border-gold-border p-3 text-small text-ink-900">
         <strong>Sandbox:</strong> no SMS is sent. Your one-time password is shown here instead.
         {devOtp && (
           <p className="mt-2 font-mono text-h2 tracking-[0.3em]" data-testid="dev-payment-otp">
@@ -224,8 +224,8 @@ export function OtpStep({
   );
 }
 
-/** Nav items for Module 03 (cards, loans, deposits — ADR-0018). */
-export function ComingLater({ title, module = "Module 03" }: { title: string; module?: string }) {
+/** Placeholder for a nav item whose module is not built yet (ADR-0018). */
+export function ComingLater({ title, module = "a later module" }: { title: string; module?: string }) {
   return (
     <div>
       <PageHeader title={title} />

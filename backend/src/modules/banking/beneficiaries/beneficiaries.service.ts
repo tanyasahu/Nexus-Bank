@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { ActorType, Beneficiary } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../customer-identity/audit/audit.service';
+import { bankAccountTypeFilter } from '../common/account-types';
 import { isValidIfsc } from '../common/banking-rules';
 import { maskAccount, toNum } from '../common/money';
 import { BankingRuleError } from '../common/rule-error';
@@ -34,7 +35,7 @@ export class BeneficiariesService {
 
   async lookup(accountNumber: string) {
     const a = await this.prisma.account.findFirst({
-      where: { accountNumber: accountNumber.trim(), type: { not: 'SYSTEM' }, status: 'ACTIVE' },
+      where: { accountNumber: accountNumber.trim(), type: bankAccountTypeFilter(), status: 'ACTIVE' },
       include: { customer: true },
     });
     if (!a?.customer) throw new NotFoundException('No NEXUS account with this number.');
@@ -94,7 +95,7 @@ export class BeneficiariesService {
 
     if (input.kind === 'INTERNAL') {
       const target = await this.prisma.account.findFirst({
-        where: { accountNumber, type: { not: 'SYSTEM' }, status: 'ACTIVE' },
+        where: { accountNumber, type: bankAccountTypeFilter(), status: 'ACTIVE' },
         include: { customer: true },
       });
       if (!target?.customer) throw new BankingRuleError('ACCOUNT_NOT_FOUND', 'No NEXUS account with this number.');

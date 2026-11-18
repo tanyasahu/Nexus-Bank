@@ -31,3 +31,11 @@ Use `/new-adr`. Never delete an ADR: supersede it, and link both ways.
 | [0016](0016-banking-interest-tier-accounts-payments.md) | Interest, tiers, RMs, extra accounts, bills, UPI | Banking | Accepted |
 | [0017](0017-git-branching-strategy.md) | Green `main`, one branch per unit of work | Process | Accepted |
 | [0018](0018-reduced-phase1-scope.md) | Reduced scope: banking, cards/loans/deposits, matching admin | Scope | Accepted |
+| [0019](0019-debit-cards-and-card-controls.md) | Debit cards for every account, card controls, block/replace, PIN | Cards/Loans/Deposits | Accepted, architect's default |
+| [0020](0020-credit-card-account-model.md) | Credit card account model, statements, bill payment, simulated purchases | Cards/Loans/Deposits | Accepted, architect's default |
+| [0021](0021-application-review-and-auto-recommendation.md) | Loan and credit-card applications — admin review with a sandbox auto-recommendation | Cards/Loans/Deposits | Accepted, architect's default |
+| [0022](0022-sandbox-credit-score.md) | Deterministic sandbox credit score ("CIBIL" in the design) | Cards/Loans/Deposits | Accepted, architect's default |
+| [0023](0023-loans-pricing-emi-and-foreclosure.md) | Loans — products, pricing, disbursal, EMI collection, foreclosure | Cards/Loans/Deposits | Accepted, architect's default |
+| [0024](0024-deposits-fd-rd.md) | Fixed and recurring deposits — products, rates, interest, maturity, premature withdrawal | Cards/Loans/Deposits | Accepted, architect's default |
+| [0025](0025-module03-ledger-otp-and-starting-state.md) | Module 03 cross-cutting rules — ledger accounts, OTP policy, starting state, concurrency | Cards/Loans/Deposits | Accepted, architect's default |
+| [0026](0026-admin-rbac-foundation-in-module-03.md) | Admin RBAC foundation is built in Module 03 (prerequisite); Module 06 adds admin screens and admin-user management | Admin | Accepted, architect's default |

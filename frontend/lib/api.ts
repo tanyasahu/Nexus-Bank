@@ -30,9 +30,9 @@ export class ApiError extends Error {
 const ADMIN_ID_STORAGE_KEY = "nexus_admin_id";
 
 /**
- * Phase 1 admin identity is a simulated stub (see backend
- * common/guards/admin-role.guard.ts — it accepts any non-empty
- * `x-admin-id` header). There is no real admin login/credential check
+ * Phase 1 admin identity (ADR-0026): the stored value is a seeded admin id
+ * resolved by GET /admin/me; the backend maps it to a role + permissions.
+ * Name-based with no password in the sandbox: there is no credential check
  * yet; this is a placeholder identity, not authentication, and must not
  * be treated as a security boundary (see
  * docs/architecture/pre-production-security-checklist.md §1).

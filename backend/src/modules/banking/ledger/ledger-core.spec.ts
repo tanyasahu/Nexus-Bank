@@ -7,6 +7,7 @@ const acct = (id: string, balance: bigint, extra: Partial<AccountState> = {}): A
   overdraftLimitPaise: 0n,
   holdPaise: 0n,
   isSystem: false,
+  type: extra.isSystem ? 'SYSTEM' : 'SAVINGS',
   status: 'ACTIVE',
   ...extra,
 });
@@ -135,5 +136,51 @@ describe('applyLines (ADR-0014 double-entry rules)', () => {
     ]);
     expect(r.newBalances.get('a')).toBe(0n);
     expect(r.balanceAfter.slice(0, 2)).toEqual([590n, 0n]);
+  });
+});
+
+// [B3] cards-loans-deposits technical-design §4.1, §9.2 item 3, §13 "Ledger core".
+describe('applyLines — no card overpayment (CREDIT_CARD balance can never go above 0)', () => {
+  const card = (balance: bigint) => acct('cc', balance, { type: 'CREDIT_CARD', overdraftLimitPaise: 30_000_000n });
+  const pay = (accounts: Map<string, AccountState>, amount: bigint) =>
+    applyLines(accounts, [
+      { accountId: 'sav', amountPaise: -amount, narration: 'Card bill' },
+      { accountId: 'cc', amountPaise: amount, narration: 'Payment received' },
+    ]);
+
+  it('allows paying exactly the outstanding amount (balance → 0)', () => {
+    const accounts = new Map([['sav', acct('sav', 100_000n)], ['cc', card(-10_000n)]]);
+    expect(pay(accounts, 10_000n).newBalances.get('cc')).toBe(0n);
+  });
+
+  it('rejects a payment 1 paisa above the outstanding amount with CARD_OVERPAYMENT', () => {
+    const accounts = new Map([['sav', acct('sav', 100_000n)], ['cc', card(-10_000n)]]);
+    expect(code(() => pay(accounts, 10_001n))).toBe('CARD_OVERPAYMENT');
+  });
+
+  it('checks the resulting balance of the whole entry, not each line', () => {
+    const accounts = new Map([['sav', acct('sav', 100_000n)], ['cc', card(-10_000n)]]);
+    // +12,000 then −2,000 on the card nets to 0: allowed.
+    const r = applyLines(accounts, [
+      { accountId: 'sav', amountPaise: -10_000n, narration: '' },
+      { accountId: 'cc', amountPaise: 12_000n, narration: '' },
+      { accountId: 'cc', amountPaise: -2_000n, narration: '' },
+    ]);
+    expect(r.newBalances.get('cc')).toBe(0n);
+  });
+
+  it('does not affect DEPOSIT or SAVINGS accounts going positive', () => {
+    const accounts = new Map([
+      ['sav', acct('sav', 100_000n)],
+      ['dep', acct('dep', 0n, { type: 'DEPOSIT' })],
+      ['sav2', acct('sav2', 0n)],
+    ]);
+    const r = applyLines(accounts, [
+      { accountId: 'sav', amountPaise: -60_000n, narration: '' },
+      { accountId: 'dep', amountPaise: 50_000n, narration: '' },
+      { accountId: 'sav2', amountPaise: 10_000n, narration: '' },
+    ]);
+    expect(r.newBalances.get('dep')).toBe(50_000n);
+    expect(r.newBalances.get('sav2')).toBe(10_000n);
   });
 });

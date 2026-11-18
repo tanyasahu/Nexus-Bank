@@ -1,8 +1,10 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Account, AccountType, ActorType, JournalType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../customer-identity/audit/audit.service';
 import { SYSTEM, BankingBootstrapService } from '../bootstrap/banking-bootstrap.service';
+import { bankAccountTypeFilter, isBankAccountType } from '../common/account-types';
 import { quarterEndOnOrAfter } from '../common/banking-rules';
 import {
   maskAccount,
@@ -37,6 +39,14 @@ const SAMPLES: Array<{ daysAgo: number; rupees: number; description: string; nar
 
 export type ActivityFilter = 'all' | 'credit' | 'debit' | 'reversed';
 
+/** Emitted after commit whenever a bank account is opened (cards-loans-deposits TD §9.2 item 7). */
+export const ACCOUNT_OPENED = 'account.opened';
+export interface AccountOpenedEvent {
+  accountId: string;
+  customerId: string;
+  type: AccountType;
+}
+
 @Injectable()
 export class AccountsService {
   private readonly logger = new Logger(AccountsService.name);
@@ -48,7 +58,19 @@ export class AccountsService {
     private readonly clock: SandboxClock,
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
+    private readonly events: EventEmitter2,
   ) {}
+
+  /**
+   * Module 03's debit-card issuer listens for this. Awaited so the starting
+   * state is deterministic, but a failing listener never undoes the opening
+   * (Module 03 self-heals missing debit cards on GET /cards).
+   */
+  private async emitOpened(e: AccountOpenedEvent) {
+    await this.events
+      .emitAsync(ACCOUNT_OPENED, e)
+      .catch((err) => this.logger.error(`${ACCOUNT_OPENED} listener failed for account ${e.accountId}`, err));
+  }
 
   // ---------------------------------------------------------------- opening
 
@@ -110,6 +132,7 @@ export class AccountsService {
         action: 'ACCOUNT_OPENED',
         metadata: { accountId: opened.id, type: 'SAVINGS', initial: true },
       });
+      await this.emitOpened({ accountId: opened.id, customerId, type: opened.type });
     }
     return opened;
   }
@@ -173,15 +196,16 @@ export class AccountsService {
 
   /** Extra savings/current/salary account, instant, ₹0 (ADR-0016 §3). */
   async openExtra(customerId: string, type: AccountType) {
-    if (!['SAVINGS', 'CURRENT', 'SALARY'].includes(type)) {
+    if (!isBankAccountType(type)) {
       throw new BankingRuleError('ACCOUNT_TYPE_NOT_AVAILABLE', 'This account type can’t be opened online.');
     }
     await this.ensureInitialAccount(customerId);
     // Count + create under the same per-customer advisory lock as openInitial,
-    // so concurrent requests can't both pass the 5-account check.
+    // so concurrent requests can't both pass the 5-account check. Only ACTIVE
+    // bank accounts count — not card or deposit ledger accounts (TD §9.2 item 1).
     const account = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${customerId}))`;
-      const open = await tx.account.count({ where: { customerId, status: 'ACTIVE' } });
+      const open = await tx.account.count({ where: { customerId, status: 'ACTIVE', type: bankAccountTypeFilter() } });
       if (open >= MAX_OPEN_ACCOUNTS) {
         throw new BankingRuleError('ACCOUNT_LIMIT_REACHED', `You can have up to ${MAX_OPEN_ACCOUNTS} accounts.`);
       }
@@ -211,6 +235,7 @@ export class AccountsService {
       `Your ${type.toLowerCase()} account is open`,
       `Account ${maskAccount(account.accountNumber)} is ready. Add money by transferring from your other account.`,
     );
+    await this.emitOpened({ accountId: account.id, customerId, type: account.type });
     return this.summary(account);
   }
 
@@ -236,14 +261,31 @@ export class AccountsService {
   async list(customerId: string) {
     await this.ensureInitialAccount(customerId);
     const accounts = await this.prisma.account.findMany({
-      where: { customerId },
+      where: { customerId, type: bankAccountTypeFilter() },
       orderBy: [{ isPrimary: 'desc' }, { openedAt: 'asc' }],
     });
     return accounts.map((a) => this.summary(a));
   }
 
-  /** Throws 404 (not 403) for someone else's account, so ids can't be probed. */
+  /**
+   * The customer's BANK account (TD §1, §9.2 item 1). Unknown or someone
+   * else's → 404 (one answer, so ids can't be probed); the customer's own
+   * CREDIT_CARD or DEPOSIT ledger account → 422 ACCOUNT_NOT_ELIGIBLE.
+   */
   async owned(customerId: string, accountId: string) {
+    const a = await this.ownedAnyType(customerId, accountId);
+    if (!isBankAccountType(a.type)) {
+      throw new BankingRuleError('ACCOUNT_NOT_ELIGIBLE', 'Choose one of your bank accounts for this.');
+    }
+    return a;
+  }
+
+  /**
+   * Any account the customer owns, of any type; 404 otherwise. Module-internal
+   * only (Module 03 resolving a card's or deposit's ledger account) — customer
+   * routes that mean "bank account" use `owned()`.
+   */
+  async ownedAnyType(customerId: string, accountId: string) {
     const a = await this.prisma.account.findFirst({ where: { id: accountId, customerId } });
     if (!a) throw new NotFoundException('Account not found.');
     return a;

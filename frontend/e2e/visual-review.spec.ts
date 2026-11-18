@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { API_URL, activatedCustomer, skipIfBackendDown, uniqueCustomer } from "./helpers";
+import { randomUUID } from "crypto";
+import { API_URL, CREDIT_ADMIN, activatedCustomer, skipIfBackendDown, uniqueCustomer } from "./helpers";
 
 /**
  * Visual review capture (docs/ai-assisted-development.md §4, step 5).
@@ -26,8 +27,64 @@ const SCREENS = [
   "/alerts",
   "/profile",
   "/cards",
+  "/cards/apply",
+  "/loans",
+  "/loans/emi",
+  "/loans/apply",
+  "/loans/apply?product=PL",
+  "/loans/pre-approved",
+  "/loans/applications",
+  "/deposits",
+  "/deposits/new",
   "/insurance",
 ];
+
+/**
+ * Module 03 screens that need an id: the customer's debit card, plus a
+ * 7-day FD and an approved personal loan created through the API (the loan is
+ * approved by the seeded Credit Manager, ADR-0026).
+ */
+async function productScreens(page: Page): Promise<string[]> {
+  const post = async (path: string, data: unknown, headers: Record<string, string> = {}) => {
+    const res = await page.request.post(`${API_URL}${path}`, { data, headers: { "Idempotency-Key": randomUUID(), ...headers } });
+    expect(res.ok(), `POST ${path} → ${res.status()} ${await res.text()}`).toBe(true);
+    return res.json();
+  };
+  const accounts = await (await page.request.get(`${API_URL}/banking/accounts`)).json();
+  const cards = await (await page.request.get(`${API_URL}/cards`)).json();
+  const card = cards[0].id as string;
+
+  const action = await post("/deposits", { product: "REGULAR_FD", payout: "CUMULATIVE", amountPaise: 20_000_00, tenureMonths: 12, tenureDays: 0, fundingAccountId: accounts[0].id });
+  const fd = (await post(`/product-actions/${action.actionId}/confirm`, { otp: action.devOtp })).result.id as string;
+
+  const app = await post("/loans/applications", {
+    productCode: "PL",
+    amountPaise: 1_00_000_00,
+    tenureMonths: 12,
+    purpose: "Visual review",
+    employmentType: "SALARIED",
+    monthlyIncomePaise: 1_50_000_00,
+    disbursalAccountId: accounts[0].id,
+    consent: true,
+  });
+  const approved = await post(`/admin/applications/${app.id}/approve`, { note: "Visual review" }, { "x-admin-id": CREDIT_ADMIN });
+  const loan = approved.loanId as string;
+
+  return [
+    `/cards/${card}`,
+    `/cards/${card}/controls`,
+    `/cards/${card}/block`,
+    `/cards/${card}/pin`,
+    `/cards/${card}/simulate`,
+    `/cards/${card}/pay`,
+    `/deposits/${fd}`,
+    `/deposits/${fd}/withdraw`,
+    `/loans/applications/${app.id}`,
+    `/loans/${loan}`,
+    `/loans/${loan}/payments`,
+    `/loans/${loan}/foreclose`,
+  ];
+}
 
 const LAYOUTS = [
   { name: "desktop", viewport: { width: 1440, height: 900 }, comfort: false },
@@ -42,7 +99,7 @@ async function capture(page: Page, dir: string, path: string) {
   page.on("console", (m) => m.type() === "error" && errors.push(`console: ${m.text()}`));
   await page.goto(path);
   await page.waitForLoadState("networkidle");
-  const file = `visual-review/${dir}/${path.replace(/^\//, "").replace(/\//g, "_") || "root"}.png`;
+  const file = `visual-review/${dir}/${path.replace(/^\//, "").replace(/[/?=&]/g, "_") || "root"}.png`;
   await page.screenshot({ path: file, fullPage: true });
   // No horizontal page scroll at any width (design system rule).
   const overflow = await page.evaluate(() => {
@@ -68,7 +125,7 @@ for (const layout of LAYOUTS) {
     expect(prefs.ok()).toBe(true);
     // Account detail needs a real id.
     const accounts = await (await page.request.get(`${API_URL}/banking/accounts`)).json();
-    for (const path of [...SCREENS, `/accounts/${accounts[0].id}`]) {
+    for (const path of [...SCREENS, `/accounts/${accounts[0].id}`, ...(await productScreens(page))]) {
       await test.step(path, () => capture(page, layout.name, path));
     }
   });

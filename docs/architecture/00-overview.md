@@ -52,10 +52,10 @@ Order and scope set by ADR-0013, then narrowed by ADR-0018 (2026-11-18):
 |---|---|---|---|
 | 01 | Customer & Login: registration, verification, KYC, admin KYC review, activation | ✅ Done (`module-01`) | `docs/modules/customer-identity/` |
 | 02 | Banking: ledger, accounts, transfers, UPI, bills, schedules, interest, statements, alerts, comfort mode | ✅ Done (`module-02`) | `docs/modules/banking/` |
-| 03 | Cards, Loans, Deposits (insurance + investments skipped) | 📝 Specs written | `docs/modules/cards-loans-deposits/` |
+| 03 | Cards, Loans, Deposits (insurance + investments skipped) | ✅ Done (`module-03`) | `docs/modules/cards-loans-deposits/` |
 | 04 | Product catalog & applications | ⏸ Skipped (ADR-0018) | |
 | 05 | Offers, marketing, CRM | ⏸ Skipped (ADR-0018) | |
-| 06 | Admin console + RBAC, only for Modules 01–03 | ⏳ Next after 03 | |
+| 06 | Admin console + RBAC, only for Modules 01–03 | 📝 Specs written (`docs/modules/admin/`), building | |
 | 07 | Merchandise cart | ⏸ Skipped (ADR-0018) | |
 
 How the work is done (roles, guardrails, verification gate) is in

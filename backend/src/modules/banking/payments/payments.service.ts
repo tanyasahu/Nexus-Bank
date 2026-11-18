@@ -6,6 +6,7 @@ import { AuditService } from '../../customer-identity/audit/audit.service';
 import { AccountsService } from '../accounts/accounts.service';
 import { BeneficiariesService } from '../beneficiaries/beneficiaries.service';
 import { BankingBootstrapService, SYSTEM } from '../bootstrap/banking-bootstrap.service';
+import { bankAccountTypeFilter } from '../common/account-types';
 import { billAmountPaise, isValidUpiId } from '../common/banking-rules';
 import { istStartOfDay, maskAccount, newReference, newUtr, toNum } from '../common/money';
 import { BankingRuleError } from '../common/rule-error';
@@ -18,7 +19,12 @@ import { checkPaymentRules, LIMITS } from './rules';
 export type CreatePaymentInput =
   | { kind: 'TRANSFER'; fromAccountId: string; beneficiaryId?: string; toOwnAccountId?: string; mode: PaymentMode; amountPaise: number; remarks?: string }
   | { kind: 'UPI'; fromAccountId: string; upiId: string; amountPaise: number; remarks?: string }
-  | { kind: 'BILL'; fromAccountId: string; billerId: string; consumerNumber: string; amountPaise: number };
+  | { kind: 'BILL'; fromAccountId: string; billerId: string; consumerNumber: string; amountPaise: number }
+  // Module 03: pay the customer's own credit card bill (cards-loans-deposits TD §9.3).
+  | { kind: 'CARD_BILL'; fromAccountId: string; cardId: string; amountPaise: number };
+
+const CARD_BILL_CATEGORY = 'Credit card bill';
+const cardBillLabel = (panLast4: string) => `Card bill · ••${panLast4}`;
 
 /** Plain-language categories for spending insights (UI "Where money went"). */
 const MERCHANT_CATEGORIES: Array<[RegExp, string]> = [
@@ -45,6 +51,9 @@ interface Resolved {
   upiId?: string;
   billerId?: string;
   consumerNumber?: string;
+  /** CARD_BILL only: the card paid, and what is owed on its ledger account now (≥ 0). */
+  cardId?: string;
+  cardOutstandingPaise?: bigint;
 }
 
 @Injectable()
@@ -72,7 +81,8 @@ export class PaymentsService {
       const c = await this.prisma.customer.findUnique({ where: { upiId: id } });
       if (!c) throw new BankingRuleError('INVALID_UPI_ID', 'No NEXUS customer has this UPI ID.');
       if (c.id === customerId) throw new BankingRuleError('SAME_ACCOUNT', 'This is your own UPI ID.');
-      const primary = await this.prisma.account.findFirst({ where: { customerId: c.id, isPrimary: true, status: 'ACTIVE' } });
+      // The payee's primary BANK account only (TD §9.2 item 2).
+      const primary = await this.prisma.account.findFirst({ where: { customerId: c.id, isPrimary: true, status: 'ACTIVE', type: bankAccountTypeFilter() } });
       if (!primary) throw new BankingRuleError('INVALID_UPI_ID', 'This UPI ID can’t receive money right now.');
       return { upiId: id, payeeName: `${c.firstName} ${c.lastName}`, internal: true, accountId: primary.id };
     }
@@ -81,6 +91,24 @@ export class PaymentsService {
   }
 
   private async resolve(customerId: string, input: CreatePaymentInput): Promise<Resolved> {
+    if (input.kind === 'CARD_BILL') {
+      // Reads the cards table directly, so Module 02 needs no Module 03 provider (TD §9.2 wiring).
+      const card = await this.prisma.card.findFirst({ where: { id: input.cardId, customerId } });
+      if (!card) throw new NotFoundException('Card not found.');
+      if (card.kind !== 'CREDIT') throw new BankingRuleError('CARD_NOT_CREDIT', 'Only a credit card bill can be paid here.');
+      // Any card status: a blocked card's replacement shares the same ledger account.
+      const cardAccount = await this.prisma.account.findUniqueOrThrow({ where: { id: card.accountId } });
+      return {
+        mode: 'INTERNAL',
+        payeeName: `Signature Credit Card ••${card.panLast4}`,
+        toAccountId: card.accountId,
+        beneficiary: null,
+        ownTransfer: true,
+        category: CARD_BILL_CATEGORY,
+        cardId: card.id,
+        cardOutstandingPaise: cardAccount.balancePaise < 0n ? -cardAccount.balancePaise : 0n,
+      };
+    }
     if (input.kind === 'TRANSFER') {
       if (input.toOwnAccountId) {
         const to = await this.accounts.owned(customerId, input.toOwnAccountId);
@@ -132,7 +160,7 @@ export class PaymentsService {
     };
   }
 
-  /** Today's (IST) money sent, excluding own-account transfers. */
+  /** Today's (IST) money sent, excluding own-account transfers and card bills (ADR-0020 §6). */
   async usedToday(customerId: string, tx: Prisma.TransactionClient = this.prisma) {
     const r = await tx.payment.aggregate({
       _sum: { amountPaise: true },
@@ -140,6 +168,7 @@ export class PaymentsService {
         customerId,
         status: { in: ['SUCCESS', 'PROCESSING'] },
         createdAt: { gte: istStartOfDay(this.clock.now()) },
+        kind: { not: 'CARD_BILL' },
         NOT: { kind: 'TRANSFER', beneficiaryId: null },
       },
     });
@@ -147,13 +176,21 @@ export class PaymentsService {
   }
 
   private async rules(customerId: string, input: { kind: CreatePaymentInput['kind']; fromAccountId: string; amountPaise: bigint }, r: Resolved) {
+    // Bank-only: a card or deposit ledger account as the source → ACCOUNT_NOT_ELIGIBLE (TD §9.3 item 3).
     const from = await this.accounts.owned(customerId, input.fromAccountId);
     if (from.status !== 'ACTIVE') throw new BankingRuleError('ACCOUNT_CLOSED', 'This account is closed.');
     if (r.toAccountId === from.id) throw new BankingRuleError('SAME_ACCOUNT', 'You can’t send money to the same account.');
     const available = from.balancePaise + from.overdraftLimitPaise - from.holdPaise;
-    if (r.ownTransfer) {
-      // Moving money between your own accounts isn't "sending" — no daily limit or fee.
+    if (r.ownTransfer || input.kind === 'CARD_BILL') {
+      // Moving money between your own accounts (incl. paying your own card) isn't
+      // "sending" — no daily limit or fee.
       if (input.amountPaise <= 0n) throw new BankingRuleError('INVALID_AMOUNT', 'Enter an amount greater than zero.');
+      // Early, friendly check only; the ledger's CARD_OVERPAYMENT invariant is the guarantee (TD §4.1).
+      if (r.cardOutstandingPaise !== undefined && input.amountPaise > r.cardOutstandingPaise) {
+        throw new BankingRuleError('CARD_OVERPAYMENT', 'This is more than you owe on the card.', {
+          outstandingPaise: toNum(r.cardOutstandingPaise),
+        });
+      }
       if (input.amountPaise > available) throw new BankingRuleError('INSUFFICIENT_FUNDS', 'Not enough money in this account for this payment.');
       return { feePaise: 0n, totalPaise: input.amountPaise };
     }
@@ -220,6 +257,7 @@ export class PaymentsService {
           upiId: r.upiId ?? null,
           billerId: r.billerId ?? null,
           consumerNumber: r.consumerNumber ?? null,
+          cardId: r.cardId ?? null,
           amountPaise: amount,
           feePaise,
           remarks: 'remarks' in input ? input.remarks?.trim() || null : null,
@@ -281,12 +319,14 @@ export class PaymentsService {
         ? { kind: 'TRANSFER', fromAccountId: p.fromAccountId, beneficiaryId: p.beneficiaryId ?? undefined, toOwnAccountId: p.beneficiaryId ? undefined : p.toAccountId ?? undefined, mode: p.mode, amountPaise: Number(p.amountPaise), remarks: p.remarks ?? undefined }
         : p.kind === 'UPI'
           ? { kind: 'UPI', fromAccountId: p.fromAccountId, upiId: p.upiId!, amountPaise: Number(p.amountPaise) }
-          : { kind: 'BILL', fromAccountId: p.fromAccountId, billerId: p.billerId!, consumerNumber: p.consumerNumber!, amountPaise: Number(p.amountPaise) };
+          : p.kind === 'CARD_BILL'
+            ? { kind: 'CARD_BILL', fromAccountId: p.fromAccountId, cardId: p.cardId!, amountPaise: Number(p.amountPaise) }
+            : { kind: 'BILL', fromAccountId: p.fromAccountId, billerId: p.billerId!, consumerNumber: p.consumerNumber!, amountPaise: Number(p.amountPaise) };
 
     try {
       const r = await this.resolve(p.customerId, ruleInput);
       // Exclude this payment from "used today" — it isn't SUCCESS/PROCESSING yet.
-      await this.rules(p.customerId, { kind: p.kind, fromAccountId: p.fromAccountId, amountPaise: p.amountPaise }, r);
+      await this.rules(p.customerId, { kind: ruleInput.kind, fromAccountId: p.fromAccountId, amountPaise: p.amountPaise }, r);
     } catch (e) {
       if (e instanceof BankingRuleError) {
         await this.fail(p, e.code, (e.getResponse() as { message: string }).message);
@@ -306,11 +346,18 @@ export class PaymentsService {
           const counter = p.toAccountId ?? (await this.bootstrap.systemAccountId(p.kind === 'BILL' ? SYSTEM.BILLERS : SYSTEM.EXTERNAL));
           const modeLabel = p.mode === 'INTERNAL' ? 'Transfer' : p.mode === 'BILLPAY' ? 'BillPay' : p.mode;
           const customer = await tx.customer.findUniqueOrThrow({ where: { id: p.customerId } });
+          const card = p.kind === 'CARD_BILL' ? await tx.card.findUniqueOrThrow({ where: { id: p.cardId! } }) : null;
 
-          const lines = [
-            { accountId: from.id, amountPaise: -p.amountPaise, narration: `${modeLabel} · to ${p.upiId ?? p.payeeName}` },
-            { accountId: counter, amountPaise: p.amountPaise, narration: `${modeLabel} · from ${customer.firstName} ${customer.lastName}` },
-          ];
+          const lines = card
+            ? [
+                // TD §4.1 / §9.3 item 9: card-bill narrations, not the generic transfer ones.
+                { accountId: from.id, amountPaise: -p.amountPaise, narration: cardBillLabel(card.panLast4) },
+                { accountId: counter, amountPaise: p.amountPaise, narration: 'Payment received — thank you' },
+              ]
+            : [
+                { accountId: from.id, amountPaise: -p.amountPaise, narration: `${modeLabel} · to ${p.upiId ?? p.payeeName}` },
+                { accountId: counter, amountPaise: p.amountPaise, narration: `${modeLabel} · from ${customer.firstName} ${customer.lastName}` },
+              ];
           if (p.feePaise > 0n) {
             lines.push(
               { accountId: from.id, amountPaise: -p.feePaise, narration: `${p.mode} charges` },
@@ -319,8 +366,14 @@ export class PaymentsService {
           }
           const entry = await this.ledger.post(
             {
-              type: p.kind === 'BILL' ? JournalType.BILL : p.kind === 'UPI' ? JournalType.UPI : JournalType.TRANSFER,
-              description: p.kind === 'BILL' ? `Bill · ${p.payeeName}` : p.payeeName,
+              type: card
+                ? JournalType.CARD_BILL
+                : p.kind === 'BILL'
+                  ? JournalType.BILL
+                  : p.kind === 'UPI'
+                    ? JournalType.UPI
+                    : JournalType.TRANSFER,
+              description: card ? cardBillLabel(card.panLast4) : p.kind === 'BILL' ? `Bill · ${p.payeeName}` : p.payeeName,
               category: p.category,
               reference: p.reference,
               lines,

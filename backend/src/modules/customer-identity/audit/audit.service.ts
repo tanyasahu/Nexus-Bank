@@ -23,8 +23,9 @@ export interface WriteAuditEntryInput {
 export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async write(input: WriteAuditEntryInput) {
-    return this.prisma.auditLogEntry.create({
+  /** ADR-0037: pass `tx` to write inside the caller's transaction so change and audit row commit together. */
+  async write(input: WriteAuditEntryInput, tx?: Prisma.TransactionClient) {
+    return (tx ?? this.prisma).auditLogEntry.create({
       data: {
         customerId: input.customerId ?? null,
         actorType: input.actorType,

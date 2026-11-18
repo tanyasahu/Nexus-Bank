@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { API_URL, registerAndVerify, skipIfBackendDown } from "./helpers";
+import { API_URL, KYC_ADMIN, registerAndVerify, skipIfBackendDown } from "./helpers";
 
 /**
  * KYC draft resume (ADR-0006): a customer who leaves mid-KYC must come
@@ -18,13 +18,15 @@ test("Continue KYC resumes at the next unsaved step with saved answers prefilled
   await page.getByLabel("Name as per PAN").fill("Resume Tester");
   await page.getByLabel("Name as per Aadhaar").fill("Resume Tester");
   await page.getByLabel("Date of birth").fill("1992-07-15");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("PAN number").fill("ABCPE1234F");
+  await page.getByLabel("Father's or spouse's name").fill("Parent Name");
+  await page.getByRole("button", { name: "Save and continue" }).click();
 
   await expect(page).toHaveURL(/\/onboarding\/kyc\/2/);
   await page.getByLabel("Address line 1").fill("22 Resume Road");
   await page.getByLabel("City").fill("Pune");
   await page.getByLabel("PIN code").fill("411001");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Save and continue" }).click();
   await expect(page).toHaveURL(/\/onboarding\/kyc\/3/);
 
   // Come back via the status page.
@@ -52,18 +54,21 @@ test("additional-info request shows the reviewer's note and reopens the prefille
   await page.getByLabel("Name as per PAN").fill("Info Tester");
   await page.getByLabel("Name as per Aadhaar").fill("Info Tester");
   await page.getByLabel("Date of birth").fill("1985-02-02");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("PAN number").fill("ABCPE1234F");
+  await page.getByLabel("Father's or spouse's name").fill("Parent Name");
+  await page.getByRole("button", { name: "Save and continue" }).click();
   await expect(page).toHaveURL(/\/onboarding\/kyc\/2/);
   await page.goto("/onboarding/kyc/5");
-  await page.getByRole("button", { name: "Submit for review" }).click();
+  await page.getByLabel(/I declare that the information provided is true/).check();
+  await page.getByRole("button", { name: /Submit and e-sign/ }).click();
   await expect(page).toHaveURL(/\/onboarding\/kyc\/6/);
 
   const queue = await (
-    await request.get(`${API_URL}/admin/kyc/queue`, { headers: { "x-admin-id": "Playwright Admin" } })
+    await request.get(`${API_URL}/admin/kyc/queue`, { headers: { "x-admin-id": KYC_ADMIN } })
   ).json();
   const submission = queue.find((item: { customer: { email: string } }) => item.customer.email === customer.email);
   const res = await request.post(`${API_URL}/admin/kyc/${submission.id}/request-info`, {
-    headers: { "x-admin-id": "Playwright Admin" },
+    headers: { "x-admin-id": KYC_ADMIN },
     data: { note: "Please add your address." },
   });
   expect(res.ok()).toBe(true);
