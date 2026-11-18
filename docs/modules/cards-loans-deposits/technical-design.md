@@ -578,7 +578,7 @@ Every customer route can also return 404 for an unknown or not-owned id.
 ### 5.1 Shared
 ```
 ProductActionCreated = { actionId, status: "AWAITING_OTP", otpExpiresAt, devOtp }
-POST /product-actions/:id/confirm { otp, newPin?, confirmPin? }  [Idempotency-Key]
+POST /product-actions/:id/confirm { otp, newPin?, confirmPin? }  (no Idempotency-Key needed: the ProductAction row is the replay record, §4.3; a header sent anyway is ignored)
      → { actionId, kind, status: "DONE"|"FAILED", failureCode|null, result: <kind-specific, below>|null }
      (DONE/FAILED actions return their stored response — §4.3)
      422: OTP_INVALID {attemptsLeft} | OTP_EXPIRED | PIN_INVALID | PIN_MISMATCH
@@ -817,6 +817,11 @@ Deposit rules pinned down during implementation (revision c, 2026-11-18):
 - **RD coming-up item:** title `RD instalment <seq>/<n> · <depositNumber>`.
   It covers SCHEDULED instalments due ≤ `to`, plus OVERDUE ones; anything due
   before `from` is shown dated `from` (today).
+- **Premature withdrawal interest figures (N7).** The settlement adjustment
+  is reflected in `interestCreditedPaise`: it becomes
+  `max(0, interestCredited + adjustment)`, so after a recovery
+  `interestCredited + interestPaidOut` equals the recomputed interest (unless the
+  recovery was clamped by the balance). `interestPaidOutPaise` is never changed.
 - **Premature recomputation events** = the DEPOSIT account's
   `DEPOSIT_FUNDING` postings, each on the IST date of its valueDate.
   Unposted `accruedMilliPaise` is discarded at closure.

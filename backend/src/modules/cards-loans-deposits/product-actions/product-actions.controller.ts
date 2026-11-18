@@ -1,8 +1,7 @@
-import { Body, Controller, Headers, HttpCode, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { IsOptional, IsString, Matches } from 'class-validator';
 import { CurrentCustomer } from '../../customer-identity/common/decorators/current-customer.decorator';
 import { ActivatedGuard } from '../../customer-identity/common/guards/activated.guard';
-import { requireIdempotencyKey } from '../../banking/common/idempotency.service';
 import { ProductActionsService } from './product-actions.service';
 
 export class ConfirmProductActionDto {
@@ -24,10 +23,9 @@ export class ProductActionsController {
     @CurrentCustomer() customerId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ConfirmProductActionDto,
-    @Headers('idempotency-key') idem?: string,
   ) {
-    // The action row itself is the idempotency record: DONE/FAILED return the stored response.
-    requireIdempotencyKey(idem);
+    // The action row itself is the idempotency record (TD §4.3): DONE/FAILED return the stored
+    // response. No Idempotency-Key is required; a client that still sends one is ignored.
     return this.actions.confirm(customerId, id, dto);
   }
 

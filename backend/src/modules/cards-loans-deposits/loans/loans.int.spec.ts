@@ -867,3 +867,16 @@ describe('N5 / N6 validation', () => {
     expect(ok.status).not.toBe(400);
   });
 });
+
+describe('N8: product-action confirm does not require an Idempotency-Key (TD §4.3: the action row is the replay record)', () => {
+  it('confirms without the header, and a repeat returns the stored result', async () => {
+    const { c, loanId } = await activeLoan();
+    await fund(c.accountId, 60_000_000n);
+    const created = await call(ctx, c.id, 'POST', `/loans/${loanId}/foreclose`, { fromAccountId: c.accountId }, { 'idempotency-key': key() });
+    const first = await call(ctx, c.id, 'POST', `/product-actions/${created.body.actionId}/confirm`, { otp: created.body.devOtp });
+    expect(first.status).toBe(200);
+    expect(first.body.status).toBe('DONE');
+    const again = await call(ctx, c.id, 'POST', `/product-actions/${created.body.actionId}/confirm`, { otp: '000000' });
+    expect(again.body).toEqual(first.body);
+  });
+});
