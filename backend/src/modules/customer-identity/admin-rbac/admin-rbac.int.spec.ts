@@ -212,3 +212,26 @@ describe('Fail closed: an /admin or /sandbox handler without @RequirePermission 
     expect(r.body).toMatchObject({ code: 'ADMIN_UNKNOWN' });
   });
 });
+
+describe('D2: sandbox admin actions are audited', () => {
+  it('POST /sandbox/run-jobs writes SANDBOX_JOBS_RUN with the admin and ranAt', async () => {
+    const r = await adminCall(ctx, PRIYA, 'POST', '/sandbox/run-jobs');
+    expect(r.status).toBe(200);
+    const row = await ctx.prisma.auditLogEntry.findFirstOrThrow({
+      where: { action: 'SANDBOX_JOBS_RUN', actorId: 'adm-priya-menon' },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(row.actorType).toBe('ADMIN');
+    expect(row.metadata).toMatchObject({ ranAt: r.body.ranAt, adminId: 'adm-priya-menon' });
+  });
+
+  it('POST /sandbox/clock/advance writes SANDBOX_CLOCK_ADVANCED with days, hours and now (a zero advance: the shared clock is untouched)', async () => {
+    const r = await adminCall(ctx, PRIYA, 'POST', '/sandbox/clock/advance', { days: 0, hours: 0 });
+    expect(r.status).toBe(200);
+    const row = await ctx.prisma.auditLogEntry.findFirstOrThrow({
+      where: { action: 'SANDBOX_CLOCK_ADVANCED', actorId: 'adm-priya-menon' },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(row.metadata).toMatchObject({ days: 0, hours: 0, now: r.body.now, adminId: 'adm-priya-menon' });
+  });
+});
