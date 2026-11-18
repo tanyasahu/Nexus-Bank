@@ -61,7 +61,7 @@ export default function ChangePinPage({ params }: { params: { id: string } }) {
       <CardsHeader tab="pin" cardId={params.id} />
       <LoadState error={error} loading={loading && !card} onRetry={reload} what="your card" />
       {card && (
-        <div className="grid max-w-4xl gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="grid max-w-4xl gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_18rem]">
           <Card className="min-w-0 p-5 sm:p-6">
             <Stepper steps={STEPS} current={step} />
             {card.status !== "ACTIVE" ? (

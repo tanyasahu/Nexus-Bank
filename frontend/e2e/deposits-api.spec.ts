@@ -21,8 +21,8 @@ async function openViaUi(page: Page, opts: { type?: "REGULAR_FD" | "RECURRING"; 
   } else {
     await page.getByLabel("Cumulative").check();
     await page.getByLabel("Amount (₹)").fill(opts.rupees);
-    await page.getByLabel("Months").fill(opts.months);
-    await page.getByLabel("Days").fill(opts.days ?? "0");
+    await page.getByRole("textbox", { name: "Months", exact: true }).fill(opts.months);
+    await page.getByRole("textbox", { name: "Days", exact: true }).fill(opts.days ?? "0");
   }
   await expect(page.getByTestId("deposit-quote")).toBeVisible();
   const quotedMaturity = (await page.getByTestId("quote-maturity").textContent())!.trim();

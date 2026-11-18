@@ -44,7 +44,7 @@ export default function CardDetailsPage({ params }: { params: { id: string } }) 
               .
             </p>
           )}
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+          <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
             <div className="min-w-0 space-y-4">
               <CardFace card={card} />
               {card.status !== "BLOCKED" && (

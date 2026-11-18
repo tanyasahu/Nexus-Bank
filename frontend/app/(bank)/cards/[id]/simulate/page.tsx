@@ -63,7 +63,7 @@ export default function SimulatePurchasePage({ params }: { params: { id: string 
       <CardsHeader tab="other" cardId={params.id} />
       <LoadState error={error} loading={loading && !card} onRetry={reload} what="your card" />
       {card && (
-        <div className="grid max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid max-w-5xl gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem]">
           <Card className="min-w-0 p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-h2 text-ink-900">Sandbox: simulate a purchase</h2>

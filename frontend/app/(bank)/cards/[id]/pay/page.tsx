@@ -109,7 +109,7 @@ export default function PayCardBillPage({ params }: { params: { id: string } }) 
       {card && cr && (
         <>
           <Stepper steps={STEPS} current={pay.receipt ? 3 : step} />
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem]">
             <Card className="min-w-0 p-5 sm:p-6">
               {step === 0 && (
                 <form

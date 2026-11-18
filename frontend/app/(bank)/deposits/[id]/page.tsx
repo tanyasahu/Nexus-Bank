@@ -42,7 +42,7 @@ export default function DepositDetailsPage({ params }: { params: { id: string } 
             <StatTile label="Matures on">{longDate(d.maturityDate)}</StatTile>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem]">
             <Card className="min-w-0 space-y-3 p-5">
               <h3 className="text-h3 text-ink-900">Deposit details</h3>
               <div className="space-y-1">

@@ -152,7 +152,7 @@ function ApplyWizard() {
       {catalogue && (
         <>
           <Stepper steps={STEPS} current={step} />
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem]">
             <Card className="min-w-0 p-5 sm:p-6">
               {step === 0 && (
                 <div className="space-y-4">

@@ -53,7 +53,7 @@ export default function ApplyForCardPage() {
       <CardsHeader tab="apply" />
       <LoadState error={error} loading={loading && !catalogue} onRetry={reload} what="cards" />
       {catalogue && (
-        <div className="grid max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid max-w-5xl gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem]">
           <Card className="min-w-0 p-5 sm:p-6">
             {submitted ? (
               <div className="space-y-4" data-testid="application-submitted">

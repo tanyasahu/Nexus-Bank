@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { API_URL, activatedCustomer as activate, primaryAccountNumber, skipIfBackendDown, uniqueCustomer } from "./helpers";
+import { API_URL, CREDIT_ADMIN, activatedCustomer as activate, primaryAccountNumber, skipIfBackendDown, uniqueCustomer } from "./helpers";
 
 /**
  * Module 02 banking, full stack (part 2): UPI, bill pay, scheduled transfers,
@@ -28,6 +28,13 @@ async function primaryBalancePaise(page: Page): Promise<number> {
 async function addBeneficiary(page: Page, data: Record<string, string>) {
   const res = await page.request.post(`${API_URL}/banking/beneficiaries`, { data });
   expect(res.ok(), await res.text()).toBe(true);
+}
+
+/** A date `days` ahead of the backend sandbox clock (other specs advance it, so Date.now() is not enough). */
+async function sandboxDateIn(page: Page, days: number): Promise<string> {
+  const res = await page.request.post(`${API_URL}/sandbox/run-jobs`, { headers: { "x-admin-id": CREDIT_ADMIN } });
+  const now = res.ok() ? new Date((await res.json()).ranAt) : new Date();
+  return new Date(now.getTime() + days * 24 * 60 * 60 * 1000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 }
 
 async function devOtp(page: Page): Promise<string> {
@@ -122,7 +129,7 @@ test("monthly scheduled transfer: set up with OTP, then pause, resume and cancel
     await a.getByLabel("Amount (₹)").fill("2000");
     await a.getByLabel("How often").selectOption("MONTHLY");
     // Well ahead: the backend's sandbox clock may have been advanced by other runs.
-    const start = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const start = await sandboxDateIn(a, 60);
     await a.getByLabel("Schedule date").fill(start);
     await a.getByLabel("Remarks (optional)").fill("Playwright rent");
     await a.getByRole("button", { name: "Continue" }).click();
@@ -276,7 +283,7 @@ test("schedule OTP: resend works, the 4th resend is refused, three wrong codes m
     await a.goto("/payments?tab=scheduled");
     await a.getByRole("button", { name: "Schedule a transfer" }).click();
     await a.getByLabel("Amount (₹)").fill("1500");
-    const start = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const start = await sandboxDateIn(a, 60);
     await a.getByLabel("Schedule date").fill(start);
     await a.getByRole("button", { name: "Continue" }).click();
     await devOtp(a);

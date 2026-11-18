@@ -108,7 +108,7 @@ export const ACTIVITY_FILTERS = [
 
 export function TypeFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
-    <div role="group" aria-label="Transaction type" className="inline-flex rounded-control bg-canvas p-1 gap-1">
+    <div role="group" aria-label="Transaction type" className="inline-flex max-w-full flex-wrap rounded-control bg-canvas p-1 gap-1">
       {ACTIVITY_FILTERS.map((f) => (
         <button
           key={f.value}

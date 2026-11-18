@@ -23,7 +23,7 @@ export default function ApplicationDetailPage({ params }: { params: { id: string
       <LoansHeader tab="applications" />
       <LoadState error={error} loading={loading && !app} onRetry={reload} what="the application" />
       {app && (
-        <div className="grid max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid max-w-5xl gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem]">
           <Card className="min-w-0 space-y-5 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">

@@ -126,7 +126,7 @@ function CreateDeposit() {
       {catalogue && (
         <>
           <Stepper steps={STEPS} current={current} />
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem]">
             <Card className="min-w-0 p-5 sm:p-6">
               {outcome?.status === "FAILED" ? (
                 <ActionFailed
@@ -342,7 +342,7 @@ function QuotePanel({ quote, quoting, error, isRd, payout }: { quote: DepositQuo
 
 function slabText(s: DepositRateSlab): string {
   if (s.fromDays !== undefined) return `${s.fromDays}${s.toDays !== undefined ? `–${s.toDays}` : "+"} days`;
-  if (s.fromMonths !== undefined) return `${s.fromMonths}${s.toMonths !== undefined ? `–${s.toMonths}` : "+"} months`;
+  if (s.fromMonths !== undefined) return s.fromMonths === s.toMonths ? `${s.fromMonths} months` : `${s.fromMonths}${s.toMonths !== undefined ? `–${s.toMonths}` : "+"} months`;
   return "";
 }
 

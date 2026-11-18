@@ -39,7 +39,7 @@ export default function ForecloseLoanPage({ params }: { params: { id: string } }
             Foreclose {loan.productName} <span className="font-mono text-body text-body-secondary">{loan.loanNumber}</span>
           </h2>
           <Stepper steps={STEPS} current={outcome?.status === "DONE" ? 2 : action.created ? 1 : 0} />
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem]">
             <Card className="min-w-0 p-5 sm:p-6">
               {outcome?.status === "FAILED" ? (
                 <ActionFailed
