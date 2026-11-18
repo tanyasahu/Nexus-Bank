@@ -4,6 +4,7 @@ import PDFDocument from 'pdfkit';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../customer-identity/audit/audit.service';
 import { istDate } from '../../banking/common/money';
+import { SandboxClock } from '../../banking/sandbox/sandbox-clock.service';
 import { NotificationsService } from '../../banking/notifications/notifications.service';
 import { dateOnly, dateStr, istDayStart, minimumDue, statementMonthsDue, statementPeriod, statementStatus } from './card-rules';
 import { CardsService } from './cards.service';
@@ -21,6 +22,7 @@ export class CardStatementsService {
     private readonly cards: CardsService,
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
+    private readonly clock: SandboxClock,
   ) {}
 
   /** −Σ postings with valueDate < istStart(date) — a sum, independent of insertion order. */
@@ -88,7 +90,7 @@ export class CardStatementsService {
       try {
         const paid = await this.cards.paidSince(s.creditAccountId, dateStr(s.statementDate));
         if (paid >= s.minimumDuePaise) continue;
-        const n = await this.prisma.cardStatement.updateMany({ where: { id: s.id, overdueNotifiedAt: null }, data: { overdueNotifiedAt: new Date() } });
+        const n = await this.prisma.cardStatement.updateMany({ where: { id: s.id, overdueNotifiedAt: null }, data: { overdueNotifiedAt: this.clock.now() } });
         if (n.count !== 1) continue;
         flagged++;
         const a = await this.prisma.account.findUniqueOrThrow({ where: { id: s.creditAccountId } });
