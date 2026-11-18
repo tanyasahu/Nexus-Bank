@@ -851,3 +851,19 @@ describe('ADR-0037 audit atomicity', () => {
     expect((await ctx.prisma.account.findUniqueOrThrow({ where: { id: c.accountId } })).balancePaise).toBe(before.balancePaise);
   });
 });
+
+describe('N5 / N6 validation', () => {
+  it('N5: an unknown ?type= on the admin list is 400, not 403', async () => {
+    const r = await adminCall(ctx, KARAN, 'GET', '/admin/applications?type=BOGUS');
+    expect(r.status).toBe(400);
+  });
+
+  it('N6: loan application monthly income has a floor of ₹1,000 (100000 paise)', async () => {
+    const c = await customer({ minScore: 800 });
+    const low = await call(ctx, c.id, 'POST', '/loans/applications', applyBody(c, { monthlyIncomePaise: 99_999 }), { 'idempotency-key': key() });
+    expect(low.status).toBe(400);
+    const ok = await call(ctx, c.id, 'POST', '/loans/applications', applyBody(c, { monthlyIncomePaise: 100_000 }), { 'idempotency-key': key() });
+    expect([201, 422]).toContain(ok.status); // passes validation (a rule outcome is fine)
+    expect(ok.status).not.toBe(400);
+  });
+});

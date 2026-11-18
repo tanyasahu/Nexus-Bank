@@ -28,7 +28,7 @@ export class ApplyLoanDto {
   @IsInt() tenureMonths!: number;
   @IsString() @Length(3, 200) purpose!: string;
   @IsIn(EMPLOYMENT) employmentType!: EmploymentType;
-  @IsInt() @Min(1) @Max(100_000_000_000) monthlyIncomePaise!: number;
+  @IsInt() @Min(100_000) @Max(100_000_000_000) monthlyIncomePaise!: number;
   @IsUUID() disbursalAccountId!: string;
   /** Checked in the service → 422 CONSENT_REQUIRED (TD §5.3). */
   @IsBoolean() consent!: boolean;

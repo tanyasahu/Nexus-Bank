@@ -702,7 +702,7 @@ POST /cards/applications [Idempotency-Key]
      422: CARD_EXISTS | APPLICATION_OPEN | REAPPLY_TOO_SOON | PRODUCT_UNAVAILABLE | CONSENT_REQUIRED
 POST /loans/applications [Idempotency-Key]
      { productCode: "PL"|"HL"|"VL"|"ED", amountPaise, tenureMonths, purpose, employmentType,
-       monthlyIncomePaise, disbursalAccountId, consent: true }
+       monthlyIncomePaise (≥ 100000, i.e. ₹1,000 — same floor as the card application), disbursalAccountId, consent: true }
      → ApplicationSummary (SUBMITTED, rateBps/emiPaise/processingFeePaise fixed)
      422: AMOUNT_OUT_OF_RANGE | TENURE_OUT_OF_RANGE | APPLICATION_OPEN | REAPPLY_TOO_SOON |
           ACCOUNT_NOT_ELIGIBLE | CONSENT_REQUIRED
@@ -828,6 +828,7 @@ Every route: AdminRoleGuard + @RequirePermission("loans.approve", "cards.approve
 then per-type scoping:
   - list/counts include only permitted types
   - ?type=<not permitted> → 403 PERMISSION_DENIED
+  - ?type=<not a known type> → 400 (validation; it is not a permission question)
   - :id of a not-permitted type → 404 (same as unknown)
 
 GET  /admin/me → { id, name, role: { code, name }, permissions: string[] }      (any seeded admin)

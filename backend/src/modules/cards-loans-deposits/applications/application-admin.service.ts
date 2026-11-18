@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ActorType, Application, ApplicationStatus, ApplicationType, Prisma, Recommendation } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { istDate, istStartOfDay, maskAccount, toNum } from '../../banking/common/money';
@@ -85,7 +85,7 @@ export class ApplicationAdminService {
     const allowed = permittedTypes(admin);
     let types = allowed;
     if (q.type) {
-      if (!(Object.keys(TYPE_PERMISSION) as string[]).includes(q.type)) throw permissionDenied('Unknown application type.');
+      if (!(Object.keys(TYPE_PERMISSION) as string[]).includes(q.type)) throw new BadRequestException('Unknown application type.');
       if (!allowed.includes(q.type as ApplicationType)) throw permissionDenied();
       types = [q.type as ApplicationType];
     }
