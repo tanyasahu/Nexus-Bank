@@ -140,6 +140,8 @@ export interface CardDetail extends CardSummary {
   issuedAt: string;
   pinSetAt: string | null;
   replacesCardId: string | null;
+  /** Last 4 digits of the card this one replaced (TD §5.2 revision b). */
+  replacesCardLast4: string | null;
   controls: CardControls;
   /** Per account, so it carries across block/replace (TD §7). */
   usageToday: ChannelAmounts;
@@ -181,7 +183,7 @@ export interface CardActivityItem {
   /** Signed: negative = spend. */
   amountPaise: number;
   reference: string | null;
-  status: string;
+  status: "APPROVED" | "DECLINED" | "POSTED";
 }
 
 export interface ControlsPatch {
@@ -287,6 +289,8 @@ export interface LoanProduct {
 
 export interface PreApprovedOffer {
   eligible: boolean;
+  /** Why not eligible; null when eligible (TD §5.4 revision b). */
+  ineligibleReason: "SCORE_TOO_LOW" | "ACTIVE_PREAPPROVED_LOAN" | null;
   maxAmountPaise: number | null;
   minAmountPaise: number;
   rateBps: number | null;
@@ -295,18 +299,13 @@ export interface PreApprovedOffer {
   feeBps: number;
 }
 
-/**
- * TD §5.4 says "schedulePreview: first 12 rows" without naming the row
- * fields. Typed as the §5.4 schedule row minus dueDate/status (a calculation
- * has neither); every field is optional so a different shape renders blanks
- * rather than crashing. Contract gap — see the frontend report.
- */
+/** TD §5.4 EmiRow: first 12 rows of the repayment schedule. */
 export interface EmiPreviewRow {
   seq: number;
-  emiPaise?: number;
-  principalPaise?: number;
-  interestPaise?: number;
-  closingPrincipalPaise?: number;
+  emiPaise: number;
+  principalPaise: number;
+  interestPaise: number;
+  closingPrincipalPaise: number;
 }
 
 export interface EmiResult {
