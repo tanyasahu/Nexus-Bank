@@ -239,55 +239,5 @@ export const api = {
     saveDraft: (payload: KycDraftPayload) => post<{ step: string }>("/kyc/draft", payload),
     submit: () => post<KycSubmitResponse>("/kyc/submit"),
   },
-  admin: {
-    queue: (filter?: string) =>
-      get<AdminQueueItem[]>(`/admin/kyc/queue${filter ? `?filter=${encodeURIComponent(filter)}` : ""}`),
-    getSubmission: (submissionId: string) =>
-      get<AdminSubmissionDetail>(`/admin/kyc/${submissionId}`),
-    approve: (submissionId: string, note?: string) =>
-      post<AdminSubmissionDetail>(`/admin/kyc/${submissionId}/approve`, { note }),
-    reject: (submissionId: string, reason: string) =>
-      post<AdminSubmissionDetail>(`/admin/kyc/${submissionId}/reject`, { reason }),
-    requestInfo: (submissionId: string, note: string) =>
-      post<AdminSubmissionDetail>(`/admin/kyc/${submissionId}/request-info`, { note }),
-  },
 };
 
-export interface AutoCheckFailure {
-  check: string;
-  reason: string;
-}
-
-export interface AutoCheckResult {
-  passed: number;
-  total: number;
-  failures: AutoCheckFailure[];
-  faceMatchPercent: number;
-  riskFlags: string[];
-}
-
-export interface AdminQueueItem {
-  id: string;
-  customerId: string;
-  status: KycStatus;
-  step: string;
-  autoChecks: AutoCheckResult | null;
-  createdAt: string;
-  customer: { id: string; firstName: string; lastName: string; email: string };
-}
-
-export interface AdminSubmissionDetail {
-  id: string;
-  customerId: string;
-  status: KycStatus;
-  step: string;
-  personalInfo: Record<string, unknown>;
-  address: Record<string, unknown>;
-  documents: Record<string, unknown>;
-  nominee: Record<string, unknown> | null;
-  autoChecks: AutoCheckResult | null;
-  reviewerNote: string | null;
-  reviewedBy: string | null;
-  reviewedAt: string | null;
-  createdAt: string;
-}

@@ -1,175 +1,83 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { api, ApiError, type AdminQueueItem } from "@/lib/api";
-import { AdminShell } from "@/components/shared/admin-shell";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { useState } from "react";
+import { adminApi } from "@/lib/admin-api";
+import type { KycQueueItem } from "@/lib/admin-types";
+import { Card, DataTable, ErrorState, FilterBar, KpiTile, LinkBtn, PageHeader, Pagination, RequirePerms, useAsync } from "@/components/admin/ui";
+import { formatAge } from "@/components/admin/format";
 
-/**
- * Admin KYC queue — layout matches the UI reference's "KYC & Compliance"
- * console (stat tiles + table with APPLICANT / AUTO-CHECKS / REASON IN
- * QUEUE / AGE columns). We only show stats we actually track (queue
- * count); SLA-breach and video-KYC-scheduled tiles from the visual
- * design aren't implemented in Module 01 and are intentionally omitted
- * rather than faked with placeholder numbers.
- */
-export default function AdminKycQueuePage() {
-  const [items, setItems] = useState<AdminQueueItem[] | null>(null);
-  const [filter, setFilter] = useState<"all" | "additional-info">("all");
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setItems(null);
-    setError(null);
-    api.admin
-      .queue(filter === "additional-info" ? "additional-info" : undefined)
-      .then(setItems)
-      .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load the queue."));
-  }, [filter]);
-
+export default function KycQueuePage() {
   return (
-    <AdminShell>
-      <div className="mb-6">
-        <h1 className="text-h1 text-deep-navy">KYC &amp; Compliance</h1>
-        <p className="text-small text-slate-600 mt-1">
-          Simulated auto-checks are advisory only — every decision below is a manual admin action
-          (ADR-0007).
-        </p>
-      </div>
+    <RequirePerms any={["kyc.review"]}>
+      <Queue />
+    </RequirePerms>
+  );
+}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        <StatTile label="In queue" value={items?.length ?? "—"} />
-        <StatTile
-          label="Additional info requested"
-          value={items?.filter((i) => i.status === "ADDITIONAL_INFO_REQUESTED").length ?? "—"}
-        />
-        <StatTile
-          label="Avg. auto-checks passed"
-          value={
-            items && items.length > 0
-              ? (
-                  items.reduce((sum, i) => sum + (i.autoChecks?.passed ?? 0), 0) / items.length
-                ).toFixed(1)
-              : "—"
-          }
-        />
-      </div>
+const SCOPES = [
+  { key: "open", label: "Open", status: undefined },
+  { key: "approved", label: "Approved", status: "APPROVED" },
+  { key: "rejected", label: "Rejected", status: "REJECTED" },
+] as const;
 
-      <div className="flex gap-2 mb-4">
-        <FilterButton active={filter === "all"} onClick={() => setFilter("all")}>
-          All pending
-        </FilterButton>
-        <FilterButton active={filter === "additional-info"} onClick={() => setFilter("additional-info")}>
-          Additional info requested
-        </FilterButton>
-      </div>
+function checksColor(a: { passed: number; total: number }) {
+  return a.passed >= a.total ? "#0E6B4C" : a.total - a.passed === 1 ? "#8A4108" : "#A52422";
+}
 
-      <Card>
-        {error && <div className="p-6 text-small text-error">{error}</div>}
-        {!error && items === null && <div className="p-6 text-small text-slate-600">Loading…</div>}
-        {!error && items?.length === 0 && (
-          <div className="p-6 text-small text-slate-600">Nothing in the queue.</div>
-        )}
-        {!error && items && items.length > 0 && (
-          <table className="w-full text-small">
-            <thead>
-              <tr className="border-b border-border text-left text-slate-600">
-                <th className="p-4 font-medium">Applicant</th>
-                <th className="p-4 font-medium">Status</th>
-                <th className="p-4 font-medium">Auto-checks</th>
-                <th className="p-4 font-medium">Top reason</th>
-                <th className="p-4 font-medium">Age</th>
-                <th className="p-4" />
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id} className="border-b border-border last:border-0">
-                  <td className="p-4">
-                    <div className="font-medium text-ink-900">
-                      {item.customer.firstName} {item.customer.lastName}
-                    </div>
-                    <div className="text-slate-600">{item.customer.email}</div>
-                  </td>
-                  <td className="p-4">
-                    <StatusBadge status={item.status} />
-                  </td>
-                  <td className="p-4">
-                    {item.autoChecks ? `${item.autoChecks.passed} of ${item.autoChecks.total} passed` : "—"}
-                  </td>
-                  <td className="p-4 text-slate-600">
-                    {item.autoChecks?.failures[0]?.reason ?? "—"}
-                  </td>
-                  <td className="p-4 text-slate-600">{formatAge(item.createdAt)}</td>
-                  <td className="p-4 text-right">
-                    <Button asChild size="sm" variant="secondary">
-                      <Link href={`/admin/kyc/${item.id}`}>Review</Link>
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+function Queue() {
+  const [scope, setScope] = useState<(typeof SCOPES)[number]["key"]>("open");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const status = SCOPES.find((s) => s.key === scope)?.status;
+  const state = useAsync(() => adminApi.kycQueue({ status, page, pageSize }), [scope, page, pageSize]);
+  const d = state.data;
+  return (
+    <>
+      <PageHeader title="KYC & Compliance" />
+      <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
+        <KpiTile label="Pending review" value={d ? d.counts.pendingReview : "—"} />
+        <KpiTile label="Awaiting customer info" value={d ? d.counts.additionalInfo : "—"} />
+        <KpiTile label="Approved today" value={d ? d.counts.approvedToday : "—"} />
+        <KpiTile label="Rejected today" value={d ? d.counts.rejectedToday : "—"} />
+      </div>
+      <Card className="min-w-0">
+        <FilterBar>
+          {SCOPES.map((s) => (
+            <button
+              key={s.key}
+              type="button"
+              aria-pressed={scope === s.key}
+              onClick={() => { setScope(s.key); setPage(1); }}
+              className={`h-9 rounded-lg border px-3.5 text-[13px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-admin-blue ${scope === s.key ? "border-admin-blue bg-admin-selected text-admin-blue-ink" : "border-admin-input-border bg-white text-admin-ink"}`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </FilterBar>
+        {state.error ? (
+          <ErrorState onRetry={state.reload} />
+        ) : (
+          <>
+            <DataTable<KycQueueItem>
+              label="KYC queue"
+              minWidth={960}
+              rows={d ? d.items : null}
+              loading={state.loading}
+              rowKey={(r) => r.submissionId}
+              empty={scope === "open" ? "Nothing is waiting for review." : "No submissions match these filters."}
+              columns={[
+                { key: "id", header: "Application", render: (r) => <span className="font-semibold">KYC-{r.submissionId.slice(0, 8).toUpperCase()}</span> },
+                { key: "a", header: "Applicant", render: (r) => (<><div className="font-medium">{r.customer.name}</div><div className="text-[11px] text-admin-muted">{r.customer.email}</div></>) },
+                { key: "c", header: "Auto-checks", render: (r) => (r.autoChecks ? <b className="font-semibold" style={{ color: checksColor(r.autoChecks) }}>{r.autoChecks.passed} of {r.autoChecks.total} passed</b> : "—") },
+                { key: "r", header: "Reason in queue", render: (r) => r.reasonInQueue },
+                { key: "age", header: "Age", render: (r) => <b className="font-semibold" style={{ color: r.ageHours > 48 ? "#A52422" : r.ageHours > 24 ? "#8A4108" : undefined }}>{formatAge(r.ageHours)}</b> },
+                { key: "go", header: <span className="sr-only">Review</span>, render: (r) => <LinkBtn href={`/admin/kyc/${r.submissionId}`} variant="soft" size="sm" aria-label={`Review ${r.customer.name}`}>Review</LinkBtn> },
+              ]}
+            />
+            {d ? <Pagination page={page} pageSize={pageSize} total={d.total} onPage={setPage} onPageSize={(s) => { setPageSize(s); setPage(1); }} /> : null}
+          </>
         )}
       </Card>
-    </AdminShell>
+    </>
   );
-}
-
-function StatTile({ label, value }: { label: string; value: string | number }) {
-  return (
-    <Card>
-      <CardContent className="p-5">
-        <div className="text-small text-slate-600">{label}</div>
-        <div className="text-h1 text-deep-navy mt-1">{value}</div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function FilterButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={
-        "px-4 h-9 rounded-control text-small font-medium border " +
-        (active
-          ? "bg-royal-blue text-white border-royal-blue"
-          : "bg-white text-slate-600 border-border hover:bg-canvas")
-      }
-    >
-      {children}
-    </button>
-  );
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    PENDING_REVIEW: "bg-[#EEF2FF] text-royal-blue",
-    ADDITIONAL_INFO_REQUESTED: "bg-[#FEF4E2] text-warning",
-    APPROVED: "bg-[#E3F6F3] text-teal-text",
-    REJECTED: "bg-[#FDEDEA] text-error",
-  };
-  return (
-    <span className={`inline-block px-2 py-1 rounded-badge text-small font-medium ${styles[status] ?? ""}`}>
-      {status.replace(/_/g, " ")}
-    </span>
-  );
-}
-
-function formatAge(createdAt: string): string {
-  const ms = Date.now() - new Date(createdAt).getTime();
-  const hours = Math.floor(ms / (1000 * 60 * 60));
-  if (hours < 24) return `${hours}h`;
-  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
