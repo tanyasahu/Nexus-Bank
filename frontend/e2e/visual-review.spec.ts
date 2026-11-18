@@ -130,3 +130,27 @@ for (const layout of LAYOUTS) {
     }
   });
 }
+
+// ---------------------------------------------------------------- admin console (Module 06)
+const ADMIN_SCREENS: [string, string[]][] = [
+  ["Priya Menon", ["/admin/dashboard", "/admin/customers", "/admin/accounts", "/admin/transactions", "/admin/transactions?view=ledger", "/admin/cards", "/admin/loans?tab=loans", "/admin/loans?tab=overdue", "/admin/deposits", "/admin/audit-log"]],
+  ["Neha Kulkarni", ["/admin/kyc", "/admin/audit-log"]],
+  [CREDIT_ADMIN, ["/admin/loans?tab=applications", "/admin/cards?tab=applications"]],
+  ["Vivek Rao", ["/admin/users", "/admin/users?tab=roles", "/admin/users?tab=matrix"]],
+];
+
+for (const width of [1440, 1024, 390]) {
+  test(`capture admin screens: ${width}px`, async ({ browser }) => {
+    test.setTimeout(240_000);
+    for (const [name, paths] of ADMIN_SCREENS) {
+      const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+      const page = await ctx.newPage();
+      await page.goto("/admin/login");
+      await page.getByLabel("Your name").fill(name);
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.waitForURL(/\/admin\//);
+      for (const path of paths) await test.step(`${name}: ${path}`, () => capture(page, `admin-${width}`, path));
+      await ctx.close();
+    }
+  });
+}

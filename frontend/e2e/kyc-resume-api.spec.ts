@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { API_URL, KYC_ADMIN, registerAndVerify, skipIfBackendDown, findKycSubmission } from "./helpers";
+import { API_URL, KYC_ADMIN, registerAndVerify, skipIfAdminApiMissing, findKycSubmission } from "./helpers";
 
 /**
  * KYC draft resume (ADR-0006): a customer who leaves mid-KYC must come
@@ -8,7 +8,7 @@ import { API_URL, KYC_ADMIN, registerAndVerify, skipIfBackendDown, findKycSubmis
  * Requires a running backend + migrated database; skips otherwise.
  */
 
-test.beforeAll(async ({ request }) => skipIfBackendDown(request));
+test.beforeAll(async ({ request }) => skipIfAdminApiMissing(request));
 
 test("Continue KYC resumes at the next unsaved step with saved answers prefilled", async ({ page }) => {
   await registerAndVerify(page);

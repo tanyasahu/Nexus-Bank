@@ -557,10 +557,10 @@ export const METHOD_COLOR: Record<string, string> = { UPI: "#315CF5", IMPS: "#10
 export const METHOD_LABEL: Record<string, string> = { UPI: "UPI", IMPS: "IMPS", NEFT: "NEFT", RTGS: "RTGS", OTHER: "Other" };
 
 function niceMax(v: number) {
-  if (v <= 0) return 100_00;
+  if (v <= 0) return 400_00;
   const pow = Math.pow(10, Math.floor(Math.log10(v)));
   const n = v / pow;
-  const step = n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10;
+  const step = n <= 1 ? 1 : n <= 2 ? 2 : n <= 4 ? 4 : n <= 8 ? 8 : 10;
   return step * pow;
 }
 
@@ -568,7 +568,7 @@ export function LineChart({ days, series, label }: { days: string[]; series: { m
   const max = niceMax(Math.max(0, ...series.flatMap((s) => s.valuePaise)));
   const x = (i: number) => 76 + (i * (720 - 76 - 12)) / Math.max(1, days.length - 1);
   const y = (v: number) => 190 - (v / max) * 180;
-  const ticks = [0, 1, 2, 3].map((i) => (max * i) / 3);
+  const ticks = [0, 1, 2, 3, 4].map((i) => (max * i) / 4);
   return (
     <svg viewBox="0 0 720 220" className="h-auto w-full" role="img" aria-label={label}>
       <g fontFamily="Inter, sans-serif" fontSize="11" fill="#5A6478">

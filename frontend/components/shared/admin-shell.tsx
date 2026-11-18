@@ -137,7 +137,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   useEffect(() => setOpen(false), [pathname]);
   return (
-    <div className="min-h-screen bg-admin-canvas font-sans tabular-nums text-admin-ink">
+    <div className="min-h-screen bg-admin-canvas font-sans leading-[1.4] tabular-nums text-admin-ink">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 lg:block">
         <Sidebar />
       </aside>

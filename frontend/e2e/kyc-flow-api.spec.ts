@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { API_URL, KYC_ADMIN, registerAndVerify, skipIfBackendDown, findKycSubmission } from "./helpers";
+import { API_URL, KYC_ADMIN, registerAndVerify, skipIfAdminApiMissing, findKycSubmission } from "./helpers";
 
 /**
  * Full-stack regression test for Module 01 (ADR-0008): register -> verify
@@ -8,7 +8,7 @@ import { API_URL, KYC_ADMIN, registerAndVerify, skipIfBackendDown, findKycSubmis
  * Requires a running backend + migrated database; skips otherwise.
  */
 
-test.beforeAll(async ({ request }) => skipIfBackendDown(request));
+test.beforeAll(async ({ request }) => skipIfAdminApiMissing(request));
 
 test("register -> verify email -> verify mobile -> KYC -> admin approve -> activated", async ({ page, request }) => {
   const customer = await registerAndVerify(page);

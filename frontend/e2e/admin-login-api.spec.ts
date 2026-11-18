@@ -1,11 +1,11 @@
 import { test, expect } from "@playwright/test";
-import { CREDIT_ADMIN, KYC_ADMIN, skipIfBackendDown } from "./helpers";
+import { CREDIT_ADMIN, KYC_ADMIN, skipIfAdminApiMissing } from "./helpers";
 
 /**
  * Admin sign-in resolves a seeded admin via GET /admin/me (ADR-0026) and /admin routes by
  * permission (TD module 06 §8.3). Needs the backend with the Module 06 endpoints.
  */
-test.beforeAll(async ({ request }) => skipIfBackendDown(request));
+test.beforeAll(async ({ request }) => skipIfAdminApiMissing(request));
 
 async function signIn(page: import("@playwright/test").Page, name: string) {
   await page.goto("/admin/login");
