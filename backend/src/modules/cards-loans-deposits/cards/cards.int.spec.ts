@@ -590,3 +590,54 @@ describe('D3: overdue card bills stay in Coming up', () => {
     ]);
   });
 });
+
+describe('N4: card application age uses the approved KYC only (same rule as loans)', () => {
+  const apply = (c: TestCustomer) =>
+    call(ctx, c.id, 'POST', '/cards/applications', { productCode: 'CC_SIGNATURE', employmentType: 'SALARIED', monthlyIncomePaise: 8_000_000, consent: true }, { 'idempotency-key': key() });
+
+  it('a customer whose only KYC submission is not approved has age 0 and a DECLINE recommendation', async () => {
+    const c = await newCustomer(ctx, 'Nkyc');
+    await ctx.prisma.kycSubmission.create({ data: { customerId: c.id, step: 'review', personalInfo: { dob: '1990-01-01' }, address: {}, documents: {}, status: 'PENDING_REVIEW' } });
+    const r = await apply(c);
+    expect(r.status).toBe(201);
+    const row = await ctx.prisma.application.findUniqueOrThrow({ where: { id: r.body.id } });
+    expect(row.ageYears).toBe(0);
+    expect(row.recommendation).toBe('DECLINE');
+    expect(row.recommendationReasons).toContain('AGE_LT_21');
+  });
+
+  it('an approved KYC submission supplies the age', async () => {
+    const c = await newCustomer(ctx, 'Nkyc2');
+    await ctx.prisma.kycSubmission.create({ data: { customerId: c.id, step: 'review', personalInfo: { dob: '1990-01-01' }, address: {}, documents: {}, status: 'APPROVED' } });
+    const row = await ctx.prisma.application.findUniqueOrThrow({ where: { id: (await apply(c)).body.id } });
+    expect(row.ageYears).toBeGreaterThanOrEqual(35);
+  });
+});
+
+describe('N3: overdueNotifiedAt uses the sandbox clock', () => {
+  it('flagOverdue stamps the (stubbed) sandbox time, not wall-clock time', async () => {
+    const c = await newCustomer(ctx, 'Nclk');
+    const { account } = await creditCardWithOutstanding(ctx, c.id, 2_000_000n);
+    const clock = ctx.app.get(SandboxClock);
+    const fake = new Date(Date.now() + 3 * 86_400_000);
+    const spy = jest.spyOn(clock, 'now').mockReturnValue(fake);
+    try {
+      const t = istDate(fake).slice(0, 7);
+      const s = await ctx.prisma.cardStatement.create({
+        data: {
+          creditAccountId: account.id,
+          periodStart: new Date(`${addMonthsDate(`${t}-01`, -2)}T00:00:00Z`),
+          periodEnd: new Date(`${addMonthsDate(`${t}-01`, -1)}T00:00:00Z`),
+          statementDate: new Date(`${addMonthsDate(`${t}-01`, -1)}T00:00:00Z`),
+          dueDate: new Date(`${addMonthsDate(`${t}-01`, -1).slice(0, 8)}20T00:00:00Z`),
+          statementBalancePaise: 2_000_000n,
+          minimumDuePaise: 100_000n,
+        },
+      });
+      await ctx.app.get(CardStatementsService).flagOverdue();
+      expect((await ctx.prisma.cardStatement.findUniqueOrThrow({ where: { id: s.id } })).overdueNotifiedAt?.getTime()).toBe(fake.getTime());
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

@@ -11,7 +11,8 @@ import { SandboxClock } from '../../banking/sandbox/sandbox-clock.service';
 import { APPLICATION_APPROVERS, ApplicationApprover, ApproveInput, ApproveOutcome } from '../applications/application-approvers';
 import { Registry } from '../../banking/common/registries';
 import { toSummary } from '../applications/application-view';
-import { ageYears, sandboxScore } from '../applications/recommendation';
+import { sandboxScore } from '../applications/recommendation';
+import { ApplicationsService } from '../applications/applications.service';
 import { lockCustomer } from '../product-actions/product-actions.service';
 import {
   CARD_LIMIT_MAX_PAISE,
@@ -52,6 +53,7 @@ export class CardApplicationsService implements ApplicationApprover, OnModuleIni
     private readonly bootstrap: BankingBootstrapService,
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
+    private readonly apps: ApplicationsService,
     @Inject(APPLICATION_APPROVERS) private readonly approvers: Registry<ApplicationApprover>,
   ) {}
 
@@ -105,8 +107,7 @@ export class CardApplicationsService implements ApplicationApprover, OnModuleIni
         });
         if (recent) throw new BankingRuleError('REAPPLY_TOO_SOON', 'You can apply again 30 days after a declined application.');
 
-        const kyc = await tx.kycSubmission.findFirst({ where: { customerId }, orderBy: { createdAt: 'desc' } });
-        const age = ageYears((kyc?.personalInfo as { dob?: string } | null)?.dob, today);
+        const age = await this.apps.customerAge(customerId, now); // approved KYC only, as for loans (N4)
         const score = sandboxScore(customerId);
         const rec = cardRecommendation({ ageYears: age, score, monthlyIncomePaise: income });
         const existingEmi = await tx.loan.aggregate({ _sum: { emiPaise: true }, where: { customerId, status: 'ACTIVE' } });
