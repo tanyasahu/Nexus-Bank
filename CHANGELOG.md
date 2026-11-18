@@ -6,6 +6,16 @@ completions are tagged `module-NN` (ADR-0017).
 
 ## [Unreleased]
 
+## [module-03] Module 03: Cards, Loans, Deposits (2026-11-18)
+
+- Added: debit card for every account with controls and limits, block and replace, PIN change (OTP), sandbox purchases; credit card by application with statements, minimum due and card-bill payment.
+- Added: loan marketplace, EMI calculator, eligibility, applications reviewed by an admin (approve/decline with a sandbox recommendation), instant pre-approved personal loan, automatic EMIs, foreclosure.
+- Added: fixed deposits (cumulative, quarterly payout, tax saver) and recurring deposits with maturity and premature withdrawal.
+- Added: admin roles and permissions (five seeded sandbox admins), dashboard summary endpoints, "Sandbox score".
+- Added: design v2 tokens, new top bar, sidebar and phone bar; login, registration and KYC screens match the design canvas.
+- Changed: audit entries for money movements and admin decisions are written in the same transaction as the change (ADR-0037); sandbox admin actions are audited.
+- Fixed: overdue card bills stay in Coming up; card age uses the approved-KYC rule; recoveries reflected in deposit interest.
+
 ## [module-02] Module 02: Banking: completion (2026-11-18)
 
 ### Security

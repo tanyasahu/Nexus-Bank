@@ -20,7 +20,7 @@ Docker/Redis (infra).
 Scope per ADR-0018:
 - Module 01 (Customer & Login): done.
 - Module 02 (Banking): done.
-- Next: Module 03 (Cards, Loans, Deposits), then Module 06 (Admin, for
+- Module 03 (Cards, Loans, Deposits): done. Next: Module 06 (Admin, for
   Modules 01–03).
 
 See the module table in
