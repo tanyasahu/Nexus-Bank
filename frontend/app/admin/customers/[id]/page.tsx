@@ -253,6 +253,7 @@ function StatusTab({ customer, onChanged }: { customer: AdminCustomer; onChanged
 
   function disabledReason(to: CustomerStatus): string | null {
     if (customer.status === to) return null;
+    if (to === "CLOSED" && customer.status !== "CLOSED" && customer.closeBlockers.length > 0) return "Resolve the items below before closing.";
     if (customer.allowedTransitions.includes(to)) return null;
     if (customer.status === "CLOSED") return "Closed customers can't be changed.";
     if (!customer.activated) return "This customer isn't activated yet.";

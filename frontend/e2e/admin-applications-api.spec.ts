@@ -55,5 +55,5 @@ test("a frozen customer approval is refused with the plain message", async ({ pa
   await adminSignIn(admin, CREDIT_ADMIN);
   await admin.goto(`/admin/applications/${app.id}`);
   await decideApprove(admin);
-  await expect(admin.getByRole("main").getByRole("alert")).toContainText("restriction on their account");
+  await expect(admin.getByRole("main").getByRole("alert").filter({ hasText: "restriction on their account" })).toBeVisible();
 });

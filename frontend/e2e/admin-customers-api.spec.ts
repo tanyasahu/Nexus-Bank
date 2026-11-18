@@ -32,7 +32,9 @@ test("debit freeze refuses the customer payment with the plain code, restore lif
   await expect(admin.getByRole("status")).toContainText("Status changed to Debit freeze. It has been recorded in the audit log.");
 
   // the customer session cookie lives on `page`
-  const quote = await page.request.post(`${API_URL}/banking/payments/quote`, { data: { kind: "UPI", upiId: "someone@nexus", amountPaise: 100 } });
+  const accounts = await (await page.request.get(`${API_URL}/banking/accounts`)).json();
+  const fromAccountId = (Array.isArray(accounts) ? accounts : accounts.items)[0].id;
+  const quote = await page.request.post(`${API_URL}/banking/payments/quote`, { data: { kind: "UPI", fromAccountId, upiId: "someone@nexus", amountPaise: 100 } });
   expect(quote.status()).toBe(422);
   expect((await quote.json()).code).toBe("DEBIT_FROZEN");
   const overview = await (await page.request.get(`${API_URL}/banking/overview`)).json();
