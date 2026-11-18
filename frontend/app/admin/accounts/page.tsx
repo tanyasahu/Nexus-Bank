@@ -35,7 +35,7 @@ function AccountList() {
           <Sel label="Status" value={status} onChange={(v) => reset(() => setStatus(v))} options={[["", "Status: any"], ["ACTIVE", "Active"], ["CLOSED", "Closed"]]} />
         </FilterBar>
         {state.error ? (
-          <ErrorState onRetry={state.reload} />
+          <ErrorState error={state.error} onRetry={state.reload} />
         ) : (
           <>
             <DataTable<AdminAccountRow>

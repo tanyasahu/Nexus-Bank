@@ -46,7 +46,7 @@ function CustomerList() {
           <Sel label="Activated" value={activated} onChange={(v) => reset(() => setActivated(v))} options={[["", "Activated: any"], ["true", "Activated"], ["false", "Not activated"]]} />
         </FilterBar>
         {state.error ? (
-          <ErrorState onRetry={state.reload} />
+          <ErrorState error={state.error} onRetry={state.reload} />
         ) : (
           <>
             <DataTable<AdminCustomerListItem>

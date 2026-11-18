@@ -72,7 +72,7 @@ function Postings({ id }: { id: string }) {
         <DateInput label="To date" value={to} onChange={(v) => reset(() => setTo(v))} />
       </FilterBar>
       {state.error ? (
-        <ErrorState onRetry={state.reload} />
+        <ErrorState error={state.error} onRetry={state.reload} />
       ) : (
         <>
           <DataTable<AdminPosting>

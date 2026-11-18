@@ -75,7 +75,7 @@ export function ApplicationsPanel({ type }: { type: "LOAN" | "CREDIT_CARD" }) {
           <Sel label="Recommendation" value={rec} onChange={(v) => reset(() => setRec(v))} options={[["", "Recommendation: any"], ["APPROVE", "Approve"], ["REFER", "Refer"], ["DECLINE", "Decline"]]} />
         </FilterBar>
         {state.error ? (
-          <ErrorState onRetry={state.reload} />
+          <ErrorState error={state.error} onRetry={state.reload} />
         ) : (
           <>
             <DataTable<AdminApplication>

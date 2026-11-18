@@ -14,7 +14,7 @@ function Postings({ j }: { j: AdminJournalDetail }) {
     <section aria-label="Postings" className="flex flex-col gap-2">
       <h3 className="m-0 text-[14px] font-semibold">Postings</h3>
       <DataTable
-        label="Postings"
+        label="Posting lines"
         minWidth={420}
         rows={j.postings}
         rowKey={(p) => p.id}

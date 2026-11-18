@@ -65,7 +65,7 @@ function LoanBook() {
           <Sel label="Status" value={status} onChange={(v) => reset(() => setStatus(v))} options={[["", "Status: any"], ["ACTIVE", "Active"], ["CLOSED", "Closed"]]} />
           <Sel label="Product" value={product} onChange={(v) => reset(() => setProduct(v))} options={[["", "Product: any"], ["PL", "Personal loan"], ["HL", "Home loan"], ["VL", "Vehicle loan"], ["ED", "Education loan"]]} />
         </FilterBar>
-        {state.error ? <ErrorState onRetry={state.reload} /> : (
+        {state.error ? <ErrorState error={state.error} onRetry={state.reload} /> : (
           <>
             <DataTable<AdminLoanRow>
               label="Loans"
@@ -134,7 +134,7 @@ function Overdue() {
       </Async>
       <section aria-label="Overdue instalments" className="rounded-xl border border-admin-border">
         <h2 className="m-0 px-4 py-3.5 text-[15px] font-semibold">Overdue instalments</h2>
-        {state.error ? <ErrorState onRetry={state.reload} /> : (
+        {state.error ? <ErrorState error={state.error} onRetry={state.reload} /> : (
           <>
             <DataTable<AdminLoanRow>
               label="Overdue instalments"

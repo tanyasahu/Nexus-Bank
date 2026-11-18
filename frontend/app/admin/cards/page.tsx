@@ -53,7 +53,7 @@ function CardList() {
         <Sel label="Status" value={status} onChange={(v) => reset(() => setStatus(v))} options={[["", "Status: any"], ["ACTIVE", "Active"], ["LOCKED", "Locked"], ["BLOCKED", "Blocked"]]} />
         {d ? <span className="text-[13px] text-admin-muted">{d.counts.total} cards · {d.counts.active} active · {d.counts.locked} locked · {d.counts.blocked} blocked</span> : null}
       </FilterBar>
-      {state.error ? <ErrorState onRetry={state.reload} /> : (
+      {state.error ? <ErrorState error={state.error} onRetry={state.reload} /> : (
         <>
           <DataTable<AdminCardRow>
             label="Cards"

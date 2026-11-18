@@ -154,7 +154,16 @@ export function EmptyState({ children }: { children: React.ReactNode }) {
   return <div className="px-4 py-10 text-center text-[13px] text-admin-muted">{children}</div>;
 }
 
-export function ErrorState({ onRetry, message = "We couldn't load this. Try again." }: { onRetry?: () => void; message?: string }) {
+export function ErrorState({ onRetry, message = "We couldn't load this. Try again.", error }: { onRetry?: () => void; message?: string; error?: unknown }) {
+  const forbidden = error instanceof ApiError && error.status === 403;
+  const unknown = forbidden && (error.code === "ADMIN_UNKNOWN" || error.message === "ADMIN_UNKNOWN");
+  useEffect(() => {
+    if (unknown) {
+      clearStoredAdminId();
+      window.location.href = "/admin/login";
+    }
+  }, [unknown]);
+  if (forbidden) return <NoAccess />;
   return (
     <div role="alert" className="flex flex-col items-center gap-3 px-4 py-10 text-center text-[13px] text-admin-ink">
       <span>{message}</span>

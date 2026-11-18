@@ -110,7 +110,7 @@ function Header({ onMenu }: { onMenu: () => void }) {
       {can("customers.view") ? (
         <form
           role="search"
-          className="flex h-9 max-w-[480px] flex-1 items-center gap-2 rounded-lg border border-admin-border bg-admin-canvas px-2.5 focus-within:outline focus-within:outline-2 focus-within:outline-admin-blue"
+          className="flex h-9 min-w-0 max-w-[480px] flex-1 items-center gap-2 rounded-lg border border-admin-border bg-admin-canvas px-2.5 focus-within:outline focus-within:outline-2 focus-within:outline-admin-blue"
           onSubmit={(e) => {
             e.preventDefault();
             if (q.trim()) router.push(`/admin/customers?q=${encodeURIComponent(q.trim())}`);
@@ -120,13 +120,13 @@ function Header({ onMenu }: { onMenu: () => void }) {
           <input aria-label="Search customers" placeholder="Customer name, number, mobile, email" value={q} onChange={(e) => setQ(e.target.value)} className="min-w-0 flex-1 border-0 bg-transparent text-[13px] text-admin-ink outline-none placeholder:text-admin-muted" />
         </form>
       ) : null}
-      <div className="ml-auto flex items-center gap-2.5">
+      <div className="ml-auto flex shrink-0 items-center gap-2.5">
         <Initials name={admin.name} />
-        <div className="flex flex-col leading-4">
+        <div className="hidden flex-col leading-4 md:flex">
           <b className="text-[13px] font-semibold text-admin-ink">{admin.name}</b>
           <span className="text-[11px] text-admin-muted">{admin.role.name}</span>
         </div>
-        <button type="button" onClick={signOut} className="ml-2 text-[13px] font-semibold text-admin-blue underline underline-offset-4 hover:text-admin-blue-hover">Sign out</button>
+        <button type="button" onClick={signOut} className="text-[13px] font-semibold text-admin-blue underline underline-offset-4 hover:text-admin-blue-hover">Sign out</button>
       </div>
     </header>
   );

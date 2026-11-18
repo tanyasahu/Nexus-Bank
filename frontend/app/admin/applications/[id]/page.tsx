@@ -87,8 +87,7 @@ function ReviewBody({ a, onChange }: { a: AdminApplication; onChange: (a: AdminA
   }
 
   const summary = [
-    a.productName,
-    !isCard && a.amountPaise ? formatMoney(a.amountPaise) : null,
+    !isCard && a.amountPaise ? `${a.productName} ${formatMoney(a.amountPaise)}` : a.productName,
     !isCard && a.tenureMonths ? `${a.tenureMonths} months` : null,
     a.rateBps !== null ? formatRate(a.rateBps) : null,
     `submitted ${formatIst(a.submittedAt)}`,

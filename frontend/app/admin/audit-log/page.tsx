@@ -114,7 +114,7 @@ function Audit() {
           <SearchBox label="Search action or reason" placeholder="Search action or reason" value={q} onChange={(v) => reset(() => setQ(v))} />
         </FilterBar>
         {state.error ? (
-          <ErrorState onRetry={state.reload} />
+          <ErrorState error={state.error} onRetry={state.reload} />
         ) : !d ? (
           <Skeleton />
         ) : (

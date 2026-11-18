@@ -55,7 +55,7 @@ function Queue() {
           ))}
         </FilterBar>
         {state.error ? (
-          <ErrorState onRetry={state.reload} />
+          <ErrorState error={state.error} onRetry={state.reload} />
         ) : (
           <>
             <DataTable<KycQueueItem>

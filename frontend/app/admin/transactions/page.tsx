@@ -86,7 +86,7 @@ function PaymentsView({ open, setOpen }: { open: string; setOpen: (v: string | n
         <DateInput label="To date" value={to} onChange={(x) => reset(() => setTo(x))} />
       </FilterBar>
       {state.error ? (
-        <ErrorState onRetry={state.reload} />
+        <ErrorState error={state.error} onRetry={state.reload} />
       ) : (
         <>
           <DataTable<AdminPayment>
@@ -134,7 +134,7 @@ function LedgerView({ open, setOpen, openPayment }: { open: string; setOpen: (v:
         <DateInput label="To date" value={to} onChange={(x) => reset(() => setTo(x))} />
       </FilterBar>
       {state.error ? (
-        <ErrorState onRetry={state.reload} />
+        <ErrorState error={state.error} onRetry={state.reload} />
       ) : (
         <>
           <DataTable<AdminJournalRow>

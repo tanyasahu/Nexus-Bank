@@ -40,7 +40,7 @@ function DepositList() {
           <Sel label="Type" value={product} onChange={(v) => reset(() => setProduct(v))} options={[["", "Type: any"], ["REGULAR_FD", "Fixed deposit"], ["TAX_SAVER_FD", "Tax-saver FD"], ["RECURRING", "Recurring"]]} />
           <Sel label="Status" value={status} onChange={(v) => reset(() => setStatus(v))} options={[["", "Status: any"], ["ACTIVE", "Active"], ["MATURED", "Matured"], ["CLOSED_PREMATURE", "Closed early"]]} />
         </FilterBar>
-        {state.error ? <ErrorState onRetry={state.reload} /> : (
+        {state.error ? <ErrorState error={state.error} onRetry={state.reload} /> : (
           <>
             <DataTable<AdminDepositRow>
               label="Deposits"
