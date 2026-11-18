@@ -12,6 +12,9 @@ import { AuditModule } from './modules/customer-identity/audit/audit.module';
 import { SessionMiddleware } from './modules/customer-identity/common/middleware/session.middleware';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { BankingModule } from './modules/banking/banking.module';
+import { LoansModule } from './modules/cards-loans-deposits/loans/loans.module';
+import { CardsModule } from './modules/cards-loans-deposits/cards/cards.module';
+import { DepositsModule } from './modules/cards-loans-deposits/deposits/deposits.module';
 
 @Module({
   imports: [
@@ -27,6 +30,9 @@ import { BankingModule } from './modules/banking/banking.module';
     KycModule,
     KycAdminModule,
     AdminRbacModule,
+    LoansModule, // before Deposits: loans.collectDue registers ahead of RD collection (TD §6)
+    CardsModule,
+    DepositsModule,
   ],
 })
 export class AppModule implements NestModule {

@@ -788,6 +788,37 @@ POST /deposits/:id/premature-withdrawal [Idempotency-Key] {} → ProductActionCr
 ```
 Deposit funding is never counted toward the daily payment limit.
 
+Deposit rules pinned down during implementation (revision c, 2026-11-18):
+- **RD instalment above ₹1,00,000** → 422 `AMOUNT_TOO_HIGH`. This code is
+  added to the quote/POST 422 list. Check order: `AMOUNT_TOO_LOW`, then
+  `INSTALMENT_STEP`, then `AMOUNT_TOO_HIGH`, then `TENURE_OUT_OF_RANGE`, then
+  `PAYOUT_NOT_ALLOWED`, then `TAX_SAVER_FY_CAP`.
+- **Regular FD tenure.** maturityDate = openedOn + tenureMonths (clamped to
+  the month end) + tenureDays. Valid when it is ≥ 7 days away and ≤ openedOn
+  + 120 months. The slab uses the total days, with year boundaries at
+  365 / 730 / 1095 days. Quarterly payout needs maturityDate ≥ openedOn +
+  6 months.
+- **Tax Saver** needs tenureMonths = 60 and tenureDays = 0 (absent).
+- **`quarterlyPayoutEstimatePaise`** is the projected payout for the first
+  full calendar quarter. If there is no full quarter, it is the first payout.
+- **`GET /deposits` summary** (and `/products/summary.deposits`) counts
+  ACTIVE deposits only. `principalInvestedPaise` = Σ paidInPaise.
+  `averageRateBps` is weighted by paidInPaise and rounded half-up.
+  `interestEarnedPaise` = Σ (credited + paid out) over ACTIVE deposits.
+  `items` lists every deposit, newest first.
+- **`closingPayoutPaise`** = the amount moved out of the DEPOSIT account at
+  maturity or closure. For a quarterly-payout deposit, the final interest is
+  paid to the linked account in the same entry and is counted in
+  `interestPaidOutPaise`, not in `closingPayoutPaise`.
+- **`prematureAllowed`** on detail = not Tax Saver, status ACTIVE, and
+  today < maturityDate. `lockedUntil` = maturityDate for Tax Saver, else null.
+- **RD coming-up item:** title `RD instalment <seq>/<n> · <depositNumber>`.
+  It covers SCHEDULED instalments due ≤ `to`, plus OVERDUE ones; anything due
+  before `from` is shown dated `from` (today).
+- **Premature recomputation events** = the DEPOSIT account's
+  `DEPOSIT_FUNDING` postings, each on the IST date of its valueDate.
+  Unposted `accruedMilliPaise` is discarded at closure.
+
 ### 5.6 Admin application review (RBAC per ADR-0026)
 ```
 Permission: type LOAN → "loans.approve"; type CREDIT_CARD → "cards.approve".
@@ -1726,6 +1757,59 @@ Closed six gaps the frontend agent hit while building against §5:
 - `CardActivityItem.status` is an enum.
 - `DepositProductInfo.payoutOptions` is typed.
 
+### Revision 2026-11-18 (c): deposit implementation details
+§5.5 gains the "Deposit rules pinned down during implementation" list:
+- the `AMOUNT_TOO_HIGH` code
+- FD tenure and slab day boundaries
+- the quarterly estimate definition
+- summary scope
+- `closingPayoutPaise` semantics
+- the RD coming-up title and dating
+
 Module 02 `Receipt.kind` includes `"CARD_BILL"` (§9.3). The apply wizard's live EMI uses the product's
 "from" rate until eligibility (which needs income) returns the actual rate. That
 is accepted UX, not a gap.
+
+### Revision 2026-11-18 (c): cards implementation notes
+These are details §5.2 and §6 leave open, settled while building the Cards backend. No contract field changed.
+- `GET /cards/products` codes are `CC_SIGNATURE` and `CC_INFINITE_METAL`. Applying with any code other than
+  `CC_SIGNATURE` returns 422 `PRODUCT_UNAVAILABLE`.
+- `CardActivityItem` for a DECLINED authorisation carries the attempted amount, signed negative, with
+  `status: "DECLINED"`. No money moved.
+- `paidSincePaise` on every statement in `GET /cards/:id/statements` means CARD_BILL credits with
+  valueDate ≥ istStart(that statement's statementDate). For an older statement this includes later payments.
+- A CARD_BILL coming-up item uses its dueDate, so it leaves the [today, today+30] window once the due date
+  has passed. An overdue card bill shows through `credit.overdue` instead.
+- `GET /cards` self-heal also applies the §3.1 closed-account guard (block DAMAGED, no replacement).
+- Limit validation order is `ATM_NOT_SUPPORTED`, then `LIMIT_OUT_OF_RANGE`, then `LIMIT_STEP`. PIN
+  validation order is `PIN_INVALID`, then `PIN_MISMATCH`.
+- The startup debit-card backfill can be skipped with `DISABLE_CARD_BACKFILL=true` (env, ops only).
+
+### Revision 2026-11-18 (c): loans and applications, as built
+Recorded by the Loans implementation. Only the loans and applications sections are affected.
+- **Code layout.** `cards-loans-deposits/` holds sibling Nest modules, not one module:
+  `applications/`, `product-actions/`, `loans/`, `cards/`, `deposits/`. The shared pieces
+  use registries, in the same pattern as §9.2's `SCHEDULED_JOBS`:
+  - `PRODUCT_ACTION_HANDLERS`: each product registers a handler per `ProductActionKind`.
+    `ProductActionsService` owns the §4.3 confirm protocol.
+  - `APPLICATION_APPROVERS`: LOAN (disburse → DISBURSED) and CREDIT_CARD register an
+    approver. `ApplicationAdminService` owns locking, the state check, the note,
+    idempotency and audit.
+  - `lockCustomer(tx, id)` (the §4.2 advisory lock) is exported from `product-actions`.
+- **Recommendation reasons** (`recommendationReasons`): DECLINE → any of `AGE_LT_21`,
+  `SCORE_LT_680`, `FOIR_GT_65`. APPROVE → `["SCORE_GE_750","FOIR_LE_50"]`. REFER →
+  `[SCORE_GE_750|SCORE_680_749, FOIR_LE_50|FOIR_50_65]`. FOIR thresholds compare exactly.
+  `foirBps` is stored rounded half-up.
+- **Eligibility:** "50% of income" is floored to the paisa.
+- **Whole rupees:** a loan or pre-approved amount that isn't a whole rupee returns 422
+  `AMOUNT_OUT_OF_RANGE`.
+- **Early funds check:** `POST /loans/:id/foreclose` checks today's quote against available
+  balance (422 `INSUFFICIENT_FUNDS`, as listed). The confirm step re-checks it through the
+  ledger.
+- **`overridden` on decline** = recommendation ≠ DECLINE (on approve: ≠ APPROVE).
+- **`LoanSummary.nextEmiDate`** = due date of the earliest SCHEDULED/OVERDUE instalment, so
+  an overdue EMI shows its past due date. It is null when the loan is CLOSED.
+- **Admin status codes:** `start-review`, `approve` and `decline` return 200. Customer
+  creates return 201.
+- **EMI coming-up items** come from `LoansJobs.comingUp` (registered in
+  `COMING_UP_PROVIDERS`), not from a combined `ProductsComingUp` class.

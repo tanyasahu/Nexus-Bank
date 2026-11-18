@@ -169,6 +169,9 @@ export async function creditCardWithOutstanding(ctx: IntApp, customerId: string,
 
 /** Fixture: a debit card linked to a bank account. */
 export async function debitCard(ctx: IntApp, customerId: string, accountId: string, panLast4 = '4417') {
+  // Bank accounts get a debit card automatically on opening (ADR-0019 §1); reuse it.
+  const existing = await ctx.prisma.card.findUnique({ where: { activeDebitForAccountId: accountId } });
+  if (existing) return existing;
   return ctx.prisma.card.create({
     data: {
       customerId,
