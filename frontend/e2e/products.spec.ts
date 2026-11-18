@@ -284,6 +284,11 @@ test.describe("Cards (mocked API)", () => {
     await page.getByLabel("Confirm new PIN").fill("4829");
     await page.getByRole("button", { name: "Change PIN" }).click();
     await expect(page.getByTestId("pin-done")).toContainText("PIN changed");
+    // PINs must not linger in state: going back to the form shows empty inputs.
+    await page.reload();
+    await page.getByRole("button", { name: "Send me a code" }).click();
+    await expect(page.getByLabel("New PIN", { exact: true })).toHaveValue("");
+    await expect(page.getByLabel("Confirm new PIN")).toHaveValue("");
   });
 });
 
@@ -392,6 +397,23 @@ test.describe("Dashboard and accounts (mocked API)", () => {
     const items = page.getByTestId("coming-up-item");
     await expect(items.filter({ hasText: "Credit card bill" })).toHaveText(/^Please pay Credit card bill ₹38,420 by Friday,? 20 November\.$/);
     await expect(items.filter({ hasText: "Personal Loan EMI" })).toHaveText(/will be paid automatically\.$/);
+  });
+
+  test("coming-up items without autoPay, or a card bill with autoPay false, never say 'automatically'", async ({ page }) => {
+    for (const comfort of [true, false]) {
+      const ov = overview(comfort);
+      ov.comingUp = [
+        { kind: "EMI", title: "Mystery EMI", amountPaise: 100_000, date: "2026-11-25" } as never,
+        { kind: "CARD_BILL", title: "Credit card bill", amountPaise: 3_842_000, date: "2026-11-20", autoPay: false },
+      ];
+      await mockApi(page, { comfort, extra: { "GET /banking/overview": () => ov } });
+      await page.goto("/dashboard");
+      const items = page.getByTestId("coming-up-item");
+      await expect(items).toHaveCount(2);
+      await expect(items.filter({ hasText: "Mystery EMI" })).toBeVisible();
+      await expect(page.getByText(/automatically/i)).toHaveCount(0);
+      await page.unroute(`${API}/**`);
+    }
   });
 
   test("standard dashboard shows the credit card widget and empty loan/deposit states link to the right place", async ({ page }) => {

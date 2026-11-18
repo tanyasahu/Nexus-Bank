@@ -147,6 +147,26 @@ export function actionFailureText(code: string | null): string {
       return "The offer isn’t available any more. Nothing was done.";
     case "TAX_SAVER_FY_CAP":
       return "This would go over the ₹1,50,000 Tax Saver limit for this financial year. Nothing was taken.";
+    case "ACCOUNT_NOT_ELIGIBLE":
+      return "This account can’t be used for that. Nothing was taken.";
+    case "ACCOUNT_CLOSED":
+      return "That account is closed, so this can’t be done. Nothing was taken.";
+    case "PREMATURE_NOT_ALLOWED":
+      return "This deposit can’t be closed early. Nothing was taken.";
+    case "AMOUNT_OUT_OF_RANGE":
+      return "That amount is outside what is allowed. Nothing was taken.";
+    case "TENURE_OUT_OF_RANGE":
+      return "That length of time isn’t allowed for this product. Nothing was taken.";
+    case "AMOUNT_TOO_LOW":
+      return "That amount is too small. Nothing was taken.";
+    case "AMOUNT_TOO_HIGH":
+      return "That amount is too large. Nothing was taken.";
+    case "INSTALMENT_STEP":
+      return "The amount must be in the steps allowed for this product. Nothing was taken.";
+    case "PAYOUT_NOT_ALLOWED":
+      return "That payout choice isn’t available for this deposit. Nothing was done.";
+    case "CARD_EXISTS":
+      return "You already have this kind of card. Nothing was done.";
     default:
       return code ? `It didn’t go through (${code.replace(/_/g, " ").toLowerCase()}). Nothing was taken.` : "It didn’t go through. Nothing was taken.";
   }

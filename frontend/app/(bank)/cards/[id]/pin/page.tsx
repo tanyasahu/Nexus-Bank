@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { formatDate } from "@/lib/money";
@@ -38,6 +38,24 @@ export default function ChangePinPage({ params }: { params: { id: string } }) {
   const [formError, setFormError] = useState<string | null>(null);
 
   const outcome = action.outcome;
+  const done = outcome?.status === "DONE";
+
+  // Never keep PIN digits in state once the change is finished, or when leaving the page.
+  useEffect(() => {
+    if (done) {
+      setPin("");
+      setPin2("");
+      setOtp("");
+    }
+  }, [done]);
+  useEffect(
+    () => () => {
+      setPin("");
+      setPin2("");
+    },
+    [],
+  );
+
   const step = outcome?.status === "DONE" ? 2 : action.created ? 1 : 0;
 
   const submit = (e: React.FormEvent) => {

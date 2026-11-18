@@ -309,7 +309,7 @@ function ComingUp({ overview, plain = false }: { overview: Overview; plain?: boo
               // Only items taken automatically say so; the card bill must be paid by the customer (ADR-0025 §6).
               return plain ? (
                 <li key={i} className="text-body text-ink-900" data-testid="coming-up-item">
-                  {c.autoPay !== false ? (
+                  {c.autoPay === true ? (
                     <>
                       On {day}: {c.title} <Money paise={c.amountPaise} whole /> will be paid automatically.
                     </>
@@ -328,7 +328,7 @@ function ComingUp({ overview, plain = false }: { overview: Overview; plain?: boo
                   <span className="min-w-0 flex-1">
                     <span className="block text-small text-ink-900 break-words">{c.title}</span>
                     <span className="block text-overline font-normal text-body-secondary">
-                      {c.autoPay !== false ? (
+                      {c.autoPay === true ? (
                         "Taken automatically"
                       ) : (
                         <Link href="/cards" className="font-semibold text-royal-blue hover:underline">
