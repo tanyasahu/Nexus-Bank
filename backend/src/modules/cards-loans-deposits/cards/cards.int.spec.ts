@@ -511,8 +511,8 @@ describe('statements, overdue, coming-up (jobs run in-process)', () => {
     expect(detail.credit).toMatchObject({ toPayPaise: 5_100_000, minimumDuePaise: 305_000, outstandingPaise: 5_100_000 });
     const items = await ctx.app.get(CardsComingUp).comingUp(c.id, today(), addMonthsDate(today(), 2));
     const due = rows[1].dueDate.toISOString().slice(0, 10);
-    if (due >= today()) expect(items).toEqual([{ kind: 'CARD_BILL', title: `Signature Credit Card ••${card.panLast4}`, amountPaise: 5_100_000, date: due, autoPay: false, cardId: card.id, loanId: null, depositId: null }]);
-    else expect(items).toEqual([]);
+    // D3: a past-due bill with toPay > 0 stays visible, clamped to the window start (like EMI / RD items).
+    expect(items).toEqual([{ kind: 'CARD_BILL', title: `Signature Credit Card ••${card.panLast4}`, amountPaise: 5_100_000, date: due >= today() ? due : today(), autoPay: false, cardId: card.id, loanId: null, depositId: null }]);
 
     const pdf = await fetch(`${ctx.base}/cards/${card.id}/statements/${rows[0].id}.pdf`, { headers: { cookie: `nexus_session=${c.id}` } });
     expect(pdf.status).toBe(200);
@@ -563,5 +563,30 @@ describe('ADR-0037 audit atomicity', () => {
     }
     expect(await ctx.prisma.cardTransaction.count({ where: { cardId: d.id } })).toBe(0);
     expect((await ctx.prisma.account.findUniqueOrThrow({ where: { id: c.accountId } })).balancePaise).toBe(before);
+  });
+});
+
+describe('D3: overdue card bills stay in Coming up', () => {
+  const today = () => istDate(ctx.app.get(SandboxClock).now());
+  it('a past-due bill with toPay > 0 is shown dated the window start, autoPay false', async () => {
+    const c = await newCustomer(ctx, 'Dovr');
+    const { card, account } = await creditCardWithOutstanding(ctx, c.id, 2_000_000n);
+    const d = (offset: number) => new Date(`${addMonthsDate(`${today().slice(0, 7)}-01`, offset)}T00:00:00Z`);
+    await ctx.prisma.cardStatement.create({
+      data: {
+        creditAccountId: account.id,
+        periodStart: d(-2),
+        periodEnd: new Date(d(-1).getTime() - 86_400_000),
+        statementDate: d(-1),
+        dueDate: new Date(d(-1).getTime() + 19 * 86_400_000), // 20th of last month: long past
+        statementBalancePaise: 2_000_000n,
+        minimumDuePaise: 100_000n,
+      },
+    });
+    const from = today();
+    const items = await ctx.app.get(CardsComingUp).comingUp(c.id, from, addMonthsDate(from, 1));
+    expect(items).toEqual([
+      { kind: 'CARD_BILL', title: `Signature Credit Card ••${card.panLast4}`, amountPaise: 2_000_000, date: from, autoPay: false, cardId: card.id, loanId: null, depositId: null },
+    ]);
   });
 });

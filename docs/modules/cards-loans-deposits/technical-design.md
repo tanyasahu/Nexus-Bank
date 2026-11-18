@@ -597,6 +597,8 @@ ComingUpItem = { kind: "SCHEDULED"|"EMI"|"CARD_BILL"|"RD_INSTALMENT", title, amo
      // window: date in [today, today + 30 days] (IST), sorted by date.
      // autoPay: SCHEDULED/EMI/RD_INSTALMENT true (taken automatically); CARD_BILL false (customer must pay).
      // CARD_BILL appears only while toPayPaise > 0; date = dueDate; amount = toPayPaise.
+     //   A past-due bill with toPayPaise > 0 stays visible, dated the window start (today), autoPay false,
+     //   like overdue EMI / RD items — it never disappears while money is still owed.
      // Overdue EMI/RD instalments appear with date = today (they are retried daily).
      // date format: Module 03 items (EMI/CARD_BILL/RD_INSTALMENT) are IST dates "YYYY-MM-DD";
      //   SCHEDULED items keep Module 02's ISO timestamp (nextRunAt, 09:00 IST). Both parse with

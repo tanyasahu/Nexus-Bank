@@ -63,8 +63,9 @@ export class CardsComingUp implements ComingUpProvider, OnModuleInit {
     for (const c of cards) {
       const info = await this.cards.creditInfo(c.accountId);
       if (!info.latestStatement || info.toPayPaise <= 0) continue;
-      const date = dateStr(info.latestStatement.dueDate);
-      if (date < from || date > to) continue;
+      const due = dateStr(info.latestStatement.dueDate);
+      const date = due < from ? from : due; // past due with toPay > 0: clamp to the window start (TD §5.1)
+      if (date > to) continue;
       items.push({ kind: 'CARD_BILL', title: `Signature Credit Card ••${c.panLast4}`, amountPaise: info.toPayPaise, date, autoPay: false, cardId: c.id, loanId: null, depositId: null });
     }
     return items;
