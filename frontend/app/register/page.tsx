@@ -4,18 +4,25 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Button } from "@/components/ui/button";
 import { SignUpShell } from "@/components/shared/sign-up-shell";
+import { cn } from "@/lib/utils";
+import {
+  CheckRow,
+  Field,
+  Heading,
+  Lead,
+  Notice,
+  TextInput,
+  inputClass,
+  linkClass,
+  primaryButtonClass,
+} from "@/components/onboarding/ui";
 
 /**
- * Multi-step registration with per-step autosave (ADR-0006). Copy and
- * field layout match ui-reference.txt p.12 ("Create your NEXUS account").
- * Step 1: name/email/mobile. Step 2: password + consent.
- * Each step autosaves a draft via POST /registration before advancing,
- * and again on blur, so "Saved automatically" reflects real backend state.
+ * Registration, one form as drawn in Onboarding.dc.html ("Create your NEXUS
+ * account"). The draft autosaves (debounced) via POST /registration so the
+ * header's "Saved automatically" reflects real backend state (ADR-0006).
+ * The password itself is never part of a draft.
  */
 
 type FormState = {
@@ -36,27 +43,41 @@ const EMPTY_FORM: FormState = {
   consentAccepted: false,
 };
 
+/** 0..4: length ≥10, a number, a symbol, upper and lower case. */
+function passwordScore(pw: string) {
+  return [
+    pw.length >= 10,
+    /\d/.test(pw),
+    /[^A-Za-z0-9]/.test(pw),
+    /[a-z]/.test(pw) && /[A-Z]/.test(pw),
+  ].filter(Boolean).length;
+}
+
 export default function RegisterPage() {
   const router = useRouter();
-  const [step, setStep] = useState<1 | 2>(1);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveState, setSaveState] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const touched = useRef(false);
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
+    touched.current = true;
     setForm((f) => ({ ...f, [key]: value }));
   }
 
-  // Debounced autosave of the current step's draft (ADR-0006).
+  // Debounced draft autosave (ADR-0006). Nothing is saved until the customer types.
   useEffect(() => {
+    if (!touched.current) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       setSaveState("saving");
       api.registration
         .saveDraft({
-          step: String(step),
+          step: "1",
           firstName: form.firstName,
           lastName: form.lastName,
           email: form.email,
@@ -69,13 +90,13 @@ export default function RegisterPage() {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.firstName, form.lastName, form.email, form.mobile, form.consentAccepted, step]);
-
-  function goToStep2(e: React.FormEvent) {
-    e.preventDefault();
-    setStep(2);
-  }
+  }, [
+    form.firstName,
+    form.lastName,
+    form.email,
+    form.mobile,
+    form.consentAccepted,
+  ]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -85,142 +106,152 @@ export default function RegisterPage() {
       await api.registration.submit(form);
       router.push("/onboarding/status");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong. Try again.");
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Something went wrong. Try again.",
+      );
     } finally {
       setSubmitting(false);
     }
   }
 
-  const savedLabel =
+  const saveLabel =
     saveState === "saving"
-      ? "Saving..."
-      : saveState === "saved"
-      ? "Saved automatically"
+      ? "Saving…"
       : saveState === "error"
-      ? "Couldn't save draft"
-      : undefined;
+        ? "Couldn't save draft"
+        : "Saved automatically";
+
+  const score = passwordScore(form.password);
+  const strength =
+    form.password.length === 0
+      ? null
+      : score === 4
+        ? { word: "Strong", bar: "bg-success", text: "text-[#0E6B4C]" }
+        : score >= 2
+          ? { word: "Fair", bar: "bg-warning", text: "text-warning" }
+          : { word: "Weak", bar: "bg-error", text: "text-error" };
 
   return (
-    <SignUpShell savedAutomatically>
-      <h1 className="text-h1 text-deep-navy mb-1">Create your NEXUS account</h1>
-      <p className="text-small text-slate-600 mb-6">
-        Takes about 8 minutes. Keep your PAN and Aadhaar handy.
-      </p>
+    <SignUpShell saveLabel={saveLabel}>
+      <Heading>Create your NEXUS account</Heading>
+      <Lead>Takes about 8 minutes. Keep your PAN and Aadhaar handy.</Lead>
 
-      {savedLabel && (
-        <p className={`text-small mb-4 ${saveState === "error" ? "text-error" : "text-slate-600"}`}>
-          {savedLabel}
-        </p>
-      )}
-
-      {step === 1 ? (
-        <form onSubmit={goToStep2} className="space-y-4 max-w-md">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="firstName">First name</Label>
-              <Input
-                id="firstName"
-                required
-                value={form.firstName}
-                onChange={(e) => update("firstName", e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="lastName">Last name</Label>
-              <Input
-                id="lastName"
-                required
-                value={form.lastName}
-                onChange={(e) => update("lastName", e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="email">Email address</Label>
-            <Input
-              id="email"
-              type="email"
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        <div className="grid grid-cols-2 gap-4">
+          <Field id="firstName" label="First name">
+            <TextInput
+              id="firstName"
               required
-              value={form.email}
-              onChange={(e) => update("email", e.target.value)}
+              autoComplete="given-name"
+              value={form.firstName}
+              onChange={(e) => update("firstName", e.target.value)}
             />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="mobile">Mobile number</Label>
-            <div className="flex gap-2">
-              <span className="flex items-center justify-center h-11 w-14 rounded-control border border-border bg-canvas text-small text-slate-600">
-                +91
-              </span>
-              <Input
-                id="mobile"
-                required
-                className="flex-1"
-                value={form.mobile}
-                onChange={(e) => update("mobile", e.target.value)}
-              />
-            </div>
-          </div>
-
-          <Button type="submit" className="w-full">
-            Continue
-          </Button>
-        </form>
-      ) : (
-        <form onSubmit={handleSubmit} className="space-y-4 max-w-md">
-          <div className="space-y-2">
-            <Label htmlFor="password">Create password</Label>
-            <Input
-              id="password"
-              type="password"
+          </Field>
+          <Field id="lastName" label="Last name">
+            <TextInput
+              id="lastName"
               required
-              minLength={10}
-              value={form.password}
-              onChange={(e) => update("password", e.target.value)}
+              autoComplete="family-name"
+              value={form.lastName}
+              onChange={(e) => update("lastName", e.target.value)}
             />
-            <p className="text-small text-teal-text">
-              Strong · 10+ characters with a number and symbol
-            </p>
-          </div>
+          </Field>
+        </div>
 
-          <div className="flex items-start gap-2">
-            <Checkbox
-              id="consent"
-              checked={form.consentAccepted}
-              onCheckedChange={(checked) => update("consentAccepted", checked === true)}
-            />
-            <Label htmlFor="consent" className="font-normal leading-snug">
-              I agree to the Terms, Privacy Policy and to receive OTPs and account alerts by
-              SMS and email.
-            </Label>
-          </div>
+        <Field id="email" label="Email address">
+          <TextInput
+            id="email"
+            type="email"
+            required
+            autoComplete="email"
+            value={form.email}
+            onChange={(e) => update("email", e.target.value)}
+          />
+        </Field>
 
-          {error && <p className="text-small text-error">{error}</p>}
-
-          <div className="flex gap-3">
-            <Button type="button" variant="secondary" onClick={() => setStep(1)}>
-              Back
-            </Button>
-            <Button
-              type="submit"
-              className="flex-1"
-              disabled={!form.consentAccepted}
-              loading={submitting}
-              loadingText="Creating account..."
+        <Field id="mobile" label="Mobile number">
+          <div className="flex gap-2">
+            <span
+              aria-hidden="true"
+              className={cn(
+                inputClass,
+                "flex w-auto flex-none items-center bg-canvas",
+              )}
             >
-              Create account
-            </Button>
+              +91
+            </span>
+            <TextInput
+              id="mobile"
+              required
+              inputMode="numeric"
+              autoComplete="tel-national"
+              className="flex-1"
+              value={form.mobile}
+              onChange={(e) => update("mobile", e.target.value)}
+            />
           </div>
+        </Field>
 
-          <p className="text-small text-slate-600">
-            Already a customer?{" "}
-            <Link href="/login" className="text-royal-blue font-medium hover:underline">
-              Sign in
-            </Link>
-          </p>
-        </form>
-      )}
+        <Field id="password" label="Create password">
+          <TextInput
+            id="password"
+            type="password"
+            required
+            minLength={10}
+            autoComplete="new-password"
+            aria-describedby="password-strength"
+            value={form.password}
+            onChange={(e) => update("password", e.target.value)}
+          />
+          <div className="flex gap-1" aria-hidden="true">
+            {[0, 1, 2, 3].map((i) => (
+              <span
+                key={i}
+                className={`h-1 flex-1 rounded-[2px] ${strength && i < score ? strength.bar : "bg-[#E3E8F2]"}`}
+              />
+            ))}
+          </div>
+          <span
+            id="password-strength"
+            className={`text-[0.75rem] ${strength ? strength.text : "text-slate-600"}`}
+          >
+            {strength ? `${strength.word} · ` : ""}10+ characters with a number
+            and symbol
+          </span>
+        </Field>
+
+        <CheckRow
+          id="consent"
+          checked={form.consentAccepted}
+          onChange={(v) => update("consentAccepted", v)}
+        >
+          I agree to the Terms, Privacy Policy and to receive OTPs and account
+          alerts by SMS and email.
+        </CheckRow>
+
+        {error && (
+          <Notice tone="error" role="alert">
+            {error}
+          </Notice>
+        )}
+
+        <button
+          type="submit"
+          className={primaryButtonClass}
+          disabled={!form.consentAccepted || submitting}
+        >
+          {submitting ? "Creating account…" : "Create account"}
+        </button>
+
+        <span className="text-center text-[0.8125rem] text-slate-600">
+          Already a customer?{" "}
+          <Link href="/login" className={linkClass}>
+            Sign in
+          </Link>
+        </span>
+      </form>
     </SignUpShell>
   );
 }

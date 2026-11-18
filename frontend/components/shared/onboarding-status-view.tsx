@@ -3,49 +3,57 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api, ApiError, type KycStatusResponse } from "@/lib/api";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { ICON, Icon, Notice, primaryButtonClass } from "@/components/onboarding/ui";
 
 /**
  * Multi-status onboarding view: email / mobile / KYC / activation, each
- * tracked and shown independently (business-requirements.md Decision 3,
+ * tracked independently (business-requirements.md Decision 3,
  * technical-design.md §7 /onboarding/status and /profile#kyc-status).
+ * Styled as the design's review rows (Onboarding.dc.html "Review and
+ * submit"): title, detail, and an action on the right.
  *
- * Route access itself is never gated on activation client-side — only
- * on whether the GET /kyc/status call succeeds. A 401 here means "please
- * log in," not "you're not activated" (ADR-0003).
+ * Access is never gated client-side; a 401/403 from GET /kyc/status means
+ * "please sign in", not "you're not activated" (ADR-0003).
  */
 
-type Badge = "success" | "pending" | "failed" | "processing";
+type Tone = "success" | "pending" | "failed" | "processing";
 
-function StatusBadge({ label, tone }: { label: string; tone: Badge }) {
-  const toneClass: Record<Badge, string> = {
-    success: "bg-[#E6F4EE] text-success",
-    pending: "bg-[#FDF3E3] text-warning",
-    failed: "bg-[#FBE9E8] text-error",
-    processing: "bg-[#E8EDFD] text-royal-blue",
-  };
+const PILL: Record<Tone, string> = {
+  success: "bg-[#E7F6EF] text-[#0E6B4C]",
+  pending: "bg-[#FEF3E2] text-[#8A4B00]",
+  failed: "bg-[#FDECEC] text-[#A52422]",
+  processing: "bg-[#EEF2FF] text-royal-blue-ink",
+};
+const DOT: Record<Tone, string> = {
+  success: "border-success bg-success text-white",
+  pending: "border-[#CBD3E1] bg-white text-slate-600",
+  failed: "border-error bg-error text-white",
+  processing: "border-royal-blue bg-royal-blue text-white",
+};
+
+function StatusPill({ label, tone }: { label: string; tone: Tone }) {
   return (
-    <span className={`inline-flex items-center rounded-pill px-3 py-1 text-small font-medium ${toneClass[tone]}`}>
+    <span className={cn("inline-flex items-center rounded-pill px-2.5 py-0.5 text-[0.75rem] font-semibold", PILL[tone])}>
       {label}
     </span>
   );
 }
 
-function kycTone(status: KycStatusResponse["kycStatus"]): { label: string; tone: Badge } {
+function kycTone(status: KycStatusResponse["kycStatus"]): { label: string; tone: Tone; detail: string } {
   switch (status) {
     case "APPROVED":
-      return { label: "Approved", tone: "success" };
+      return { label: "Approved", tone: "success", detail: "Your identity checks are complete." };
     case "REJECTED":
-      return { label: "Rejected", tone: "failed" };
+      return { label: "Rejected", tone: "failed", detail: "Your application wasn't approved. You can correct it and resubmit." };
     case "PENDING_REVIEW":
-      return { label: "Pending review", tone: "pending" };
+      return { label: "Pending review", tone: "pending", detail: "Submitted. A NEXUS reviewer is checking your details." };
     case "ADDITIONAL_INFO_REQUESTED":
-      return { label: "Additional info requested", tone: "pending" };
+      return { label: "Additional info requested", tone: "pending", detail: "The reviewer needs a few changes before approving." };
     case "IN_PROGRESS":
-      return { label: "In progress", tone: "processing" };
+      return { label: "In progress", tone: "processing", detail: "Your answers are saved. Pick up where you left off." };
     default:
-      return { label: "Not started", tone: "pending" };
+      return { label: "Not started", tone: "pending", detail: "Personal details, address, documents and nominee. About 6 minutes." };
   }
 }
 
@@ -68,6 +76,47 @@ function kycAction(status: KycStatusResponse): { label: string; step: number } |
     default:
       return null;
   }
+}
+
+const actionLink =
+  "flex min-h-[2.5rem] flex-none items-center rounded-[10px] border border-[#CBD3E1] bg-white px-3.5 text-[0.8125rem] font-semibold text-ink-900 no-underline hover:bg-canvas";
+
+function Row({
+  n,
+  title,
+  detail,
+  pill,
+  tone,
+  children,
+}: {
+  n: number;
+  title: string;
+  detail: string;
+  pill: string;
+  tone: Tone;
+  children?: React.ReactNode;
+}) {
+  return (
+    <li className="flex flex-wrap items-center gap-3 border-b border-divider py-4 last:border-b-0">
+      <span
+        aria-hidden="true"
+        className={cn(
+          "flex h-[1.75rem] w-[1.75rem] flex-none items-center justify-center rounded-full border-[1.5px] text-[0.75rem] font-bold",
+          DOT[tone]
+        )}
+      >
+        {tone === "success" ? "✓" : tone === "failed" ? "!" : n}
+      </span>
+      <div className="min-w-0 flex-[1_1_12rem]">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="m-0 text-[0.9375rem] font-semibold text-ink-900">{title}</h2>
+          <StatusPill label={pill} tone={tone} />
+        </div>
+        <p className="m-0 mt-0.5 text-[0.8125rem] text-slate-600">{detail}</p>
+      </div>
+      {children}
+    </li>
+  );
 }
 
 export function OnboardingStatusView() {
@@ -101,96 +150,102 @@ export function OnboardingStatusView() {
   }, []);
 
   if (loading) {
-    return <p className="text-small text-slate-600">Loading your status...</p>;
+    return (
+      <p className="text-small text-slate-600" role="status">
+        Loading your status…
+      </p>
+    );
   }
 
   if (authRequired) {
     return (
-      <Card>
-        <CardContent className="py-8 text-center space-y-3">
-          <p className="text-body text-ink-900">Sign in to see your onboarding status.</p>
-          <Button asChild>
-            <Link href="/login">Sign in</Link>
-          </Button>
-        </CardContent>
-      </Card>
+      <div className="flex flex-col items-center gap-3 py-6 text-center">
+        <p className="m-0 text-body text-ink-900">Sign in to see your onboarding status.</p>
+        <Link href="/login" className={primaryButtonClass}>
+          Sign in
+        </Link>
+      </div>
     );
   }
 
   if (error || !status) {
-    return <p className="text-small text-error">{error ?? "Something went wrong."}</p>;
+    return (
+      <Notice tone="error" role="alert">
+        {error ?? "Something went wrong."}
+      </Notice>
+    );
   }
 
   const kyc = kycTone(status.kycStatus);
   const kycNext = kycAction(status);
+  const note = status.latestKycSubmission?.reviewerNote;
+  const showNote = (status.kycStatus === "REJECTED" || status.kycStatus === "ADDITIONAL_INFO_REQUESTED") && note;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-h3">Email verification</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <StatusBadge
-            label={status.emailVerified ? "Verified" : "Pending"}
-            tone={status.emailVerified ? "success" : "pending"}
-          />
+    <div className="flex flex-col gap-4">
+      {showNote && (
+        <Notice
+          tone={status.kycStatus === "REJECTED" ? "error" : "warning"}
+          icon={<Icon d={ICON.alert} color={status.kycStatus === "REJECTED" ? "#C8312F" : "#B45309"} />}
+          testId="reviewer-note"
+        >
+          <b className="block">{status.kycStatus === "REJECTED" ? "Reason from the reviewer" : "Note from the reviewer"}</b>
+          <span>{note}</span>
+        </Notice>
+      )}
+
+      <ol className="m-0 list-none p-0">
+        <Row
+          n={1}
+          title="Email verification"
+          detail={status.emailVerified ? "Your email address is confirmed." : "Confirm your email with the code we send."}
+          pill={status.emailVerified ? "Verified" : "Pending"}
+          tone={status.emailVerified ? "success" : "pending"}
+        >
           {!status.emailVerified && (
-            <Button asChild size="sm" variant="secondary">
-              <Link href="/onboarding/verify-email">Verify now</Link>
-            </Button>
+            <Link href="/onboarding/verify-email" className={actionLink}>
+              Verify now
+            </Link>
           )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-h3">Mobile verification</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <StatusBadge
-            label={status.mobileVerified ? "Verified" : "Pending"}
-            tone={status.mobileVerified ? "success" : "pending"}
-          />
+        </Row>
+        <Row
+          n={2}
+          title="Mobile verification"
+          detail={status.mobileVerified ? "Your mobile number is confirmed." : "Confirm your mobile with a 6-digit OTP."}
+          pill={status.mobileVerified ? "Verified" : "Pending"}
+          tone={status.mobileVerified ? "success" : "pending"}
+        >
           {!status.mobileVerified && (
-            <Button asChild size="sm" variant="secondary">
-              <Link href="/onboarding/verify-mobile">Verify now</Link>
-            </Button>
+            <Link href="/onboarding/verify-mobile" className={actionLink}>
+              Verify now
+            </Link>
           )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-h3">KYC</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <StatusBadge label={kyc.label} tone={kyc.tone} />
-          {(status.kycStatus === "REJECTED" || status.kycStatus === "ADDITIONAL_INFO_REQUESTED") &&
-            status.latestKycSubmission?.reviewerNote && (
-              <p className="text-small text-slate-600">{status.latestKycSubmission.reviewerNote}</p>
-            )}
+        </Row>
+        <Row n={3} title="KYC" detail={kyc.detail} pill={kyc.label} tone={kyc.tone}>
           {kycNext && (
-            <Button asChild size="sm" variant="secondary">
-              <Link href={`/onboarding/kyc/${kycNext.step}`}>{kycNext.label}</Link>
-            </Button>
+            <Link href={`/onboarding/kyc/${kycNext.step}`} className={actionLink}>
+              {kycNext.label}
+            </Link>
           )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-h3">Activation</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <StatusBadge
-            label={status.activated ? "Active" : "Not activated"}
-            tone={status.activated ? "success" : "pending"}
-          />
+        </Row>
+        <Row
+          n={4}
+          title="Activation"
+          detail={
+            status.activated
+              ? "Your savings account is open."
+              : "Your account opens once email, mobile and KYC are complete and approved."
+          }
+          pill={status.activated ? "Active" : "Not activated"}
+          tone={status.activated ? "success" : "pending"}
+        >
           {status.activated && (
-            <Button asChild size="sm">
-              <Link href="/dashboard">Go to your accounts</Link>
-            </Button>
+            <Link href="/dashboard" className={cn(primaryButtonClass, "min-h-[2.5rem] px-4 text-[0.875rem]")}>
+              Go to your accounts
+            </Link>
           )}
-        </CardContent>
-      </Card>
+        </Row>
+      </ol>
     </div>
   );
 }

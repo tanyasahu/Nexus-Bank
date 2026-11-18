@@ -3,17 +3,25 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { SignUpShell } from "@/components/shared/sign-up-shell";
+import {
+  Field,
+  Heading,
+  ICON,
+  Icon,
+  IconTile,
+  Lead,
+  Notice,
+  TextInput,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from "@/components/onboarding/ui";
 
 /**
- * Phase 1 has no real email provider (SOW §7) — the backend returns the
- * verification token directly instead of emailing it (see
- * lib/api.ts SendVerificationResponse). This screen shows that token
- * plainly, labeled as a sandbox simulation, so a human tester can copy
- * it into the field below exactly as they would from a real email link.
+ * "Check your inbox" (Onboarding.dc.html). Phase 1 has no real email
+ * provider (SOW §7): the backend returns the verification code instead of
+ * emailing it, and this screen shows it in the design's waiting panel,
+ * labelled as a sandbox simulation, so a tester can type it in.
  */
 export default function VerifyEmailPage() {
   const router = useRouter();
@@ -53,42 +61,43 @@ export default function VerifyEmailPage() {
   }
 
   return (
-    <main className="min-h-screen bg-canvas flex items-center justify-center p-6">
-      <Card className="w-full max-w-md">
-        <CardContent className="p-8 space-y-6">
-          <div>
-            <h1 className="text-h1 text-deep-navy">Verify your email</h1>
-            <p className="text-small text-slate-600 mt-1">
-              Enter the code we sent to confirm your email address.
-            </p>
-          </div>
+    <SignUpShell saveLabel="Saved automatically">
+      <IconTile tone="blue" d={ICON.mail} size="lg" />
+      <Heading>Check your inbox</Heading>
+      <Lead className="leading-[1.375rem]">
+        We sent a verification code to your email address. Enter it below to confirm it&apos;s yours.
+      </Lead>
 
-          <div className="rounded-control bg-[#FEF4E2] border border-warning/30 p-3 text-small text-ink-900">
-            <strong>Phase 1 sandbox:</strong> no real email is sent. Your verification code is shown
-            below instead of being delivered.
-            {sending && <p className="text-slate-600 mt-1">Sending...</p>}
-            {devToken && (
-              <p className="mt-2 font-mono text-ink-900 break-all" data-testid="dev-email-token">
-                {devToken}
-              </p>
-            )}
-          </div>
+      <Notice tone="neutral" icon={<Icon d={ICON.clock} color="#B45309" />}>
+        <strong>Sandbox:</strong> no real email is sent. Your verification code is shown here instead.
+        {sending && <span className="mt-1 block text-slate-600">Sending…</span>}
+        {devToken && (
+          <span className="mt-2 block break-all font-mono text-[0.9375rem] text-ink-900" data-testid="dev-email-token">
+            {devToken}
+          </span>
+        )}
+      </Notice>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="token">Verification code</Label>
-              <Input id="token" required value={token} onChange={(e) => setToken(e.target.value)} />
-            </div>
-            {error && <p className="text-small text-error">{error}</p>}
-            <Button type="submit" className="w-full" loading={submitting} loadingText="Verifying...">
-              Verify email
-            </Button>
-            <Button type="button" variant="ghost" onClick={sendCode} disabled={sending}>
-              Resend code
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-    </main>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        <Field id="token" label="Verification code" error={error}>
+          <TextInput
+            id="token"
+            required
+            autoComplete="one-time-code"
+            invalid={!!error}
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+          />
+        </Field>
+        <div className="flex flex-wrap gap-2.5">
+          <button type="button" className={`${secondaryButtonClass} flex-1`} onClick={sendCode} disabled={sending}>
+            Resend email
+          </button>
+        </div>
+        <button type="submit" className={primaryButtonClass} disabled={submitting}>
+          {submitting ? "Verifying…" : "Verify email"}
+        </button>
+      </form>
+    </SignUpShell>
   );
 }

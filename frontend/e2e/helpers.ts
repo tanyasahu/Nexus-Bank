@@ -53,7 +53,6 @@ export async function registerAndVerify(page: Page, customer = uniqueCustomer())
   await page.getByLabel("Last name").fill(customer.lastName);
   await page.getByLabel("Email address").fill(customer.email);
   await page.getByLabel("Mobile number").fill(customer.mobile);
-  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Create password").fill(customer.password);
   await page.getByLabel(/I agree to the Terms/).check();
   await page.getByRole("button", { name: "Create account" }).click();
@@ -67,8 +66,8 @@ export async function registerAndVerify(page: Page, customer = uniqueCustomer())
 
   await page.getByRole("link", { name: "Verify now" }).click();
   await expect(page).toHaveURL(/\/onboarding\/verify-mobile/);
-  await page.getByLabel("One-time password").fill(await readDevCode(page, "dev-mobile-otp"));
-  await page.getByRole("button", { name: "Verify mobile number" }).click();
+  await page.getByLabel("Digit 1").fill(await readDevCode(page, "dev-mobile-otp"));
+  await page.getByRole("button", { name: "Verify mobile" }).click();
   await expect(page).toHaveURL(/\/onboarding\/status/);
 
   return customer;

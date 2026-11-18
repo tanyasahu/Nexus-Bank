@@ -18,24 +18,26 @@ test("register -> verify email -> verify mobile -> KYC -> admin approve -> activ
   await page.getByLabel("Name as per PAN").fill("Test Customer");
   await page.getByLabel("Name as per Aadhaar").fill("Test Customer");
   await page.getByLabel("Date of birth").fill("1990-01-01");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("PAN number").fill("ABCPE1234F");
+  await page.getByLabel("Father's or spouse's name").fill("Parent Name");
+  await page.getByRole("button", { name: "Save and continue" }).click();
 
   await expect(page).toHaveURL(/\/onboarding\/kyc\/2/);
   await page.getByLabel("Address line 1").fill("1 Playwright Lane");
   await page.getByLabel("City").fill("Bengaluru");
   await page.getByLabel("PIN code").fill("560001");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Save and continue" }).click();
 
   await expect(page).toHaveURL(/\/onboarding\/kyc\/3/);
-  await page.getByLabel("PAN number").fill("ABCPE1234F");
   await page.getByLabel("Aadhaar number").fill("123456789012");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Save and continue" }).click();
 
   await expect(page).toHaveURL(/\/onboarding\/kyc\/4/);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Review application" }).click();
 
   await expect(page).toHaveURL(/\/onboarding\/kyc\/5/);
-  await page.getByRole("button", { name: "Submit for review" }).click();
+  await page.getByLabel(/I declare that the information provided is true/).check();
+  await page.getByRole("button", { name: /Submit and e-sign/ }).click();
 
   await expect(page).toHaveURL(/\/onboarding\/kyc\/6/);
   await expect(page.getByText("Submission received")).toBeVisible();
