@@ -107,17 +107,25 @@ export class LoanPreApprovedHandler implements ProductActionHandler, OnModuleIni
     return { applicationId: app.id, reference: app.reference, loanId: loan.id, creditedPaise: Number(amount - fee), feePaise: Number(fee) };
   }
 
+  /** ADR-0037: audit rows commit with the disbursal (LOAN_DISBURSED is written by disburse()). */
+  async auditInTx(tx: Tx, action: ProductAction, result: Record<string, unknown>) {
+    const app = await tx.application.findUniqueOrThrow({ where: { id: result.applicationId as string } });
+    await this.audit.write(
+      {
+        customerId: action.customerId,
+        actorType: ActorType.CUSTOMER,
+        actorId: action.customerId,
+        action: 'LOAN_PREAPPROVED_ACCEPTED',
+        metadata: { actionId: action.id, applicationId: app.id, loanId: app.loanId, amountPaise: Number(app.amountPaise) },
+      },
+      tx,
+    );
+    await this.review.statusAudit(app, null, 'APPROVED', tx);
+    await this.review.statusAudit(app, 'APPROVED', 'DISBURSED', tx);
+  }
+
   async afterDone(action: ProductAction, result: Record<string, unknown>) {
     const app = await this.prisma.application.findUniqueOrThrow({ where: { id: result.applicationId as string } });
-    await this.audit.write({
-      customerId: action.customerId,
-      actorType: ActorType.CUSTOMER,
-      actorId: action.customerId,
-      action: 'LOAN_PREAPPROVED_ACCEPTED',
-      metadata: { actionId: action.id, applicationId: app.id, loanId: app.loanId, amountPaise: Number(app.amountPaise) },
-    });
-    await this.review.statusAudit(app, null, 'APPROVED');
-    await this.review.statusAudit(app, 'APPROVED', 'DISBURSED');
     await this.notifications.notify(action.customerId, 'APPLICATION_APPROVED', `Loan application ${app.reference} approved`, 'Your pre-approved Personal Loan is approved.');
     await this.loans.disbursedEffects(app.loanId!);
   }
@@ -190,15 +198,21 @@ export class LoanForecloseHandler implements ProductActionHandler, OnModuleInit 
     return { loanId: loan.id, paidPaise: Number(q.totalPaise), reference: entry.reference };
   }
 
+  async auditInTx(tx: Tx, action: ProductAction, result: Record<string, unknown>) {
+    await this.audit.write(
+      {
+        customerId: action.customerId,
+        actorType: ActorType.CUSTOMER,
+        actorId: action.customerId,
+        action: 'LOAN_FORECLOSED',
+        metadata: { actionId: action.id, loanId: result.loanId as string, paidPaise: result.paidPaise as number, reference: result.reference as string },
+      },
+      tx,
+    );
+    await this.audit.write({ customerId: action.customerId, actorType: ActorType.SYSTEM, action: 'LOAN_CLOSED', metadata: { loanId: result.loanId as string, reason: 'FORECLOSED' } }, tx);
+  }
+
   async afterDone(action: ProductAction, result: Record<string, unknown>) {
-    await this.audit.write({
-      customerId: action.customerId,
-      actorType: ActorType.CUSTOMER,
-      actorId: action.customerId,
-      action: 'LOAN_FORECLOSED',
-      metadata: { actionId: action.id, loanId: result.loanId as string, paidPaise: result.paidPaise as number, reference: result.reference as string },
-    });
-    await this.audit.write({ customerId: action.customerId, actorType: ActorType.SYSTEM, action: 'LOAN_CLOSED', metadata: { loanId: result.loanId as string, reason: 'FORECLOSED' } });
     const loan = await this.prisma.loan.findUnique({ where: { id: result.loanId as string } });
     const productName = loan ? LOAN_PRODUCTS[loan.productCode as LoanProductCode].name : 'loan';
     await this.notifications.notify(action.customerId, 'LOAN_CLOSED', `Your ${productName} is closed`, `Foreclosed · ${loan?.loanNumber ?? ''}`.trim());

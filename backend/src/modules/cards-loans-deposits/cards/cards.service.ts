@@ -89,13 +89,14 @@ export class CardsService {
     const now = this.clock.now();
     let card: Card;
     try {
-      card = await this.prisma.card.create({
+      card = await this.prisma.$transaction(async (tx) => {
+       const created = await tx.card.create({
         data: {
-          customerId: account.customer.id,
+          customerId: account.customer!.id,
           kind,
           product: account.type === 'CURRENT' ? 'BUSINESS_DEBIT' : 'PLATINUM_DEBIT',
-          panLast4: await freshPanLast4(this.prisma, account.customer.id),
-          holderName: `${account.customer.firstName} ${account.customer.lastName}`.toUpperCase(),
+          panLast4: await freshPanLast4(this.prisma, account.customer!.id),
+          holderName: `${account.customer!.firstName} ${account.customer!.lastName}`.toUpperCase(),
           ...expiryFor(now),
           accountId,
           activeDebitForAccountId: accountId,
@@ -105,6 +106,10 @@ export class CardsService {
           contactlessLimitPaise: limits.contactless,
           issuedAt: now,
         },
+       });
+       // ADR-0037: the CARD_ISSUED audit row commits with the card.
+       await this.audit.write({ customerId: created.customerId, actorType: ActorType.SYSTEM, action: 'CARD_ISSUED', metadata: { cardId: created.id, kind: 'DEBIT', accountId, panLast4: created.panLast4, reason } }, tx);
+       return created;
       });
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return null;
@@ -118,12 +123,6 @@ export class CardsService {
         `Linked to ${maskAccount(account.accountNumber)}. Manage it under Cards.`,
       );
     }
-    await this.audit.write({
-      customerId: card.customerId,
-      actorType: ActorType.SYSTEM,
-      action: 'CARD_ISSUED',
-      metadata: { cardId: card.id, kind: 'DEBIT', accountId, panLast4: card.panLast4, reason },
-    });
     return card;
   }
 
@@ -160,13 +159,15 @@ export class CardsService {
     for (const c of stale) {
       const a = await this.prisma.account.findUnique({ where: { id: c.accountId }, select: { status: true } });
       if (a?.status !== 'CLOSED') continue;
-      const n = await this.prisma.card.updateMany({
-        where: { id: c.id, status: { not: 'BLOCKED' } },
-        data: { status: 'BLOCKED', blockReason: 'DAMAGED', blockedAt: this.clock.now(), activeDebitForAccountId: null },
+      await this.prisma.$transaction(async (tx) => {
+        const n = await tx.card.updateMany({
+          where: { id: c.id, status: { not: 'BLOCKED' } },
+          data: { status: 'BLOCKED', blockReason: 'DAMAGED', blockedAt: this.clock.now(), activeDebitForAccountId: null },
+        });
+        if (n.count === 1) {
+          await this.audit.write({ customerId, actorType: ActorType.SYSTEM, action: 'CARD_BLOCKED', metadata: { cardId: c.id, reason: 'ACCOUNT_CLOSED', replacement: false } }, tx);
+        }
       });
-      if (n.count === 1) {
-        await this.audit.write({ customerId, actorType: ActorType.SYSTEM, action: 'CARD_BLOCKED', metadata: { cardId: c.id, reason: 'ACCOUNT_CLOSED', replacement: false } });
-      }
     }
   }
 
@@ -296,11 +297,12 @@ export class CardsService {
       if (c.status !== (locked ? 'ACTIVE' : 'LOCKED')) {
         throw new BankingRuleError('INVALID_STATE', locked ? 'Only an active card can be locked.' : 'This card isn’t locked.');
       }
-      return tx.card.update({ where: { id }, data: { status: locked ? 'LOCKED' : 'ACTIVE' } });
+      const updated = await tx.card.update({ where: { id }, data: { status: locked ? 'LOCKED' : 'ACTIVE' } });
+      await this.audit.write({ customerId, actorType: ActorType.CUSTOMER, actorId: customerId, action: locked ? 'CARD_LOCKED' : 'CARD_UNLOCKED', metadata: { cardId: id } }, tx);
+      return updated;
     });
     const action = locked ? 'CARD_LOCKED' : 'CARD_UNLOCKED';
     await this.notifications.notify(customerId, action, `Card ••${card.panLast4} ${locked ? 'locked' : 'unlocked'}`, locked ? 'Locked by you. Unlock it any time under Cards.' : 'Your card can be used again.');
-    await this.audit.write({ customerId, actorType: ActorType.CUSTOMER, actorId: customerId, action, metadata: { cardId: id } });
     return this.toDetail(card);
   }
 
@@ -337,15 +339,12 @@ export class CardsService {
           contactlessLimitPaise: lim.contactless,
         },
       });
+      const snap = (x: Card) => ({ onlineEnabled: x.onlineEnabled, internationalEnabled: x.internationalEnabled, contactlessEnabled: x.contactlessEnabled, ...amounts(cardLimits(x)) });
+      await this.audit.write(
+        { customerId, actorType: ActorType.CUSTOMER, actorId: customerId, action: 'CARD_CONTROLS_CHANGED', metadata: { cardId: id, before: snap(c), after: snap(updated) } },
+        tx,
+      );
       return { before: c, after: updated };
-    });
-    const snap = (c: Card) => ({ onlineEnabled: c.onlineEnabled, internationalEnabled: c.internationalEnabled, contactlessEnabled: c.contactlessEnabled, ...amounts(cardLimits(c)) });
-    await this.audit.write({
-      customerId,
-      actorType: ActorType.CUSTOMER,
-      actorId: customerId,
-      action: 'CARD_CONTROLS_CHANGED',
-      metadata: { cardId: id, before: snap(before), after: snap(after) },
     });
     return this.toDetail(after);
   }
@@ -383,6 +382,16 @@ export class CardsService {
           replacesCardId: c.id,
         },
       });
+      await this.audit.write({ customerId, actorType: ActorType.CUSTOMER, actorId: customerId, action: 'CARD_BLOCKED', metadata: { cardId: id, reason, replacementCardId: replacement.id } }, tx);
+      await this.audit.write(
+        {
+          customerId,
+          actorType: ActorType.SYSTEM,
+          action: 'CARD_ISSUED',
+          metadata: { cardId: replacement.id, kind: replacement.kind, accountId: replacement.accountId, panLast4: replacement.panLast4, reason: 'REPLACEMENT', replacesCardId: id },
+        },
+        tx,
+      );
       return { old, replacement };
     });
     await this.notifications.notify(
@@ -391,13 +400,6 @@ export class CardsService {
       `Card ••${old.panLast4} blocked. New card ••${replacement.panLast4} issued`,
       'Your replacement card has the same controls and limits. Replacement is free.',
     );
-    await this.audit.write({ customerId, actorType: ActorType.CUSTOMER, actorId: customerId, action: 'CARD_BLOCKED', metadata: { cardId: id, reason, replacementCardId: replacement.id } });
-    await this.audit.write({
-      customerId,
-      actorType: ActorType.SYSTEM,
-      action: 'CARD_ISSUED',
-      metadata: { cardId: replacement.id, kind: replacement.kind, accountId: replacement.accountId, panLast4: replacement.panLast4, reason: 'REPLACEMENT', replacesCardId: id },
-    });
     return { blockedCardId: id, replacement: await this.toDetail(replacement) };
   }
 

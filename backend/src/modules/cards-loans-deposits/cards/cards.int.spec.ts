@@ -13,6 +13,7 @@ import { addMonthsDate } from './card-rules';
 import { CardStatementsService } from './card-statements.service';
 import { CardsComingUp } from './cards.jobs';
 import { CardsService } from './cards.service';
+import { AuditService } from '../../customer-identity/audit/audit.service';
 
 jest.setTimeout(120_000);
 const ctx = useIntApp();
@@ -524,5 +525,43 @@ describe('statements, overdue, coming-up (jobs run in-process)', () => {
     const c = await newCustomer(ctx, 'NoSt');
     const d = await debitOf(c);
     expect((await call(ctx, c.id, 'GET', `/cards/${d.id}/statements`)).body).toEqual([]);
+  });
+});
+
+describe('ADR-0037 audit atomicity', () => {
+  function failAuditFor(action: string) {
+    const audit = ctx.app.get(AuditService);
+    const real = audit.write.bind(audit);
+    return jest.spyOn(audit, 'write').mockImplementation((input, tx) => {
+      if (input.action === action) throw new Error('audit down');
+      return real(input, tx);
+    });
+  }
+
+  it('card block: a failing audit write leaves the card ACTIVE with no replacement', async () => {
+    const c = await newCustomer(ctx, 'Catm');
+    const d = await debitOf(c);
+    const spy = failAuditFor('CARD_BLOCKED');
+    try {
+      expect((await call(ctx, c.id, 'POST', `/cards/${d.id}/block`, { reason: 'LOST' }, { 'idempotency-key': key() })).status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await ctx.prisma.card.findUniqueOrThrow({ where: { id: d.id } })).status).toBe('ACTIVE');
+    expect(await ctx.prisma.card.count({ where: { customerId: c.id } })).toBe(1);
+  });
+
+  it('card purchase: a failing audit write leaves no card transaction and no money movement', async () => {
+    const c = await newCustomer(ctx, 'Patm');
+    const d = await debitOf(c);
+    const before = (await ctx.prisma.account.findUniqueOrThrow({ where: { id: c.accountId } })).balancePaise;
+    const spy = failAuditFor('CARD_PURCHASE_SIMULATED');
+    try {
+      expect((await buy(c, d.id, {})).status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await ctx.prisma.cardTransaction.count({ where: { cardId: d.id } })).toBe(0);
+    expect((await ctx.prisma.account.findUniqueOrThrow({ where: { id: c.accountId } })).balancePaise).toBe(before);
   });
 });

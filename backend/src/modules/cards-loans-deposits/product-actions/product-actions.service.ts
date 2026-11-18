@@ -98,14 +98,21 @@ export class ProductActionsService {
           if (!check.ok) {
             if (check.exhausted) {
               otpFailed = true;
-              return tx.productAction.update({
+              const failedAction = await tx.productAction.update({
                 where: { id: actionId },
                 data: { status: 'FAILED', failureCode: 'OTP_FAILED', completedAt: this.clock.now() },
               });
+              // ADR-0037: the FAILED transition commits here, so its audit row does too.
+              await this.audit.write(
+                { customerId, actorType: ActorType.CUSTOMER, actorId: customerId, action: 'PRODUCT_ACTION_OTP_FAILED', metadata: { actionId, kind: action.kind } },
+                tx,
+              );
+              return failedAction;
             }
             throw new BankingRuleError('OTP_INVALID', 'That code isn’t right.', { attemptsLeft: check.attemptsLeft });
           }
           result = await h.execute(tx, fresh, body);
+          await h.auditInTx?.(tx, fresh, result);
           return tx.productAction.update({
             where: { id: actionId },
             data: { status: 'DONE', resultJson: result as Prisma.InputJsonValue, completedAt: this.clock.now() },
@@ -122,26 +129,23 @@ export class ProductActionsService {
       });
       const failed = await this.prisma.productAction.findUniqueOrThrow({ where: { id: actionId } });
       if (failed.failureCode === e.code && failed.status === 'FAILED') {
-        await this.audit.write({
-          customerId,
-          actorType: ActorType.CUSTOMER,
-          actorId: customerId,
-          action: 'PRODUCT_ACTION_FAILED',
-          metadata: { actionId, kind: action.kind, failureCode: e.code },
-        });
+        // ADR-0037 §3: the business tx rolled back, so this row is legitimately written outside it.
+        try {
+          await this.audit.write({
+            customerId,
+            actorType: ActorType.CUSTOMER,
+            actorId: customerId,
+            action: 'PRODUCT_ACTION_FAILED',
+            metadata: { actionId, kind: action.kind, failureCode: e.code },
+          });
+        } catch (err) {
+          this.logger.error(`PRODUCT_ACTION_FAILED audit write failed for ${actionId}`, err as Error);
+        }
       }
       return this.stored(failed);
     }
 
-    if (otpFailed) {
-      await this.audit.write({
-        customerId,
-        actorType: ActorType.CUSTOMER,
-        actorId: customerId,
-        action: 'PRODUCT_ACTION_OTP_FAILED',
-        metadata: { actionId, kind: action.kind },
-      });
-    } else if (result && h.afterDone) {
+    if (!otpFailed && result && h.afterDone) {
       try {
         await h.afterDone(finished!, result);
       } catch (err) {

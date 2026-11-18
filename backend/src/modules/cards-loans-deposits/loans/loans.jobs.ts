@@ -122,6 +122,17 @@ export class LoansJobs implements ScheduledJob, ComingUpProvider, OnModuleInit {
               ...(closed ? { status: 'CLOSED', closeReason: 'REPAID', closedOn: today } : {}),
             },
           });
+          // ADR-0037: audit rows commit with the EMI posting.
+          await this.audit.write(
+            {
+              customerId: loan.customerId,
+              actorType: ActorType.SYSTEM,
+              action: 'EMI_COLLECTED',
+              metadata: { loanId: loan.id, instalmentId: inst.id, seq: inst.seq, amountPaise: Number(inst.emiPaise), journalEntryId: entry.id },
+            },
+            tx,
+          );
+          if (closed) await this.audit.write({ customerId: loan.customerId, actorType: ActorType.SYSTEM, action: 'LOAN_CLOSED', metadata: { loanId: loan.id, reason: 'REPAID' } }, tx);
           return true;
         },
         { timeout: 30_000 },
@@ -176,15 +187,8 @@ export class LoansJobs implements ScheduledJob, ComingUpProvider, OnModuleInit {
       return 'FAILED';
     }
 
-    await this.audit.write({
-      customerId: loanRow.customerId,
-      actorType: ActorType.SYSTEM,
-      action: 'EMI_COLLECTED',
-      metadata: { loanId: loanRow.id, instalmentId: candidate.id, seq: candidate.seq, amountPaise: Number(candidate.emiPaise), journalEntryId: journalId },
-    });
     await this.notifications.notify(loanRow.customerId, 'EMI_PAID', `EMI ${rupees(candidate.emiPaise)} paid`, `${name} ${loanRow.loanNumber} EMI ${candidate.seq}/${loanRow.tenureMonths}.`);
     if (closed) {
-      await this.audit.write({ customerId: loanRow.customerId, actorType: ActorType.SYSTEM, action: 'LOAN_CLOSED', metadata: { loanId: loanRow.id, reason: 'REPAID' } });
       await this.notifications.notify(loanRow.customerId, 'LOAN_CLOSED', `Your ${name} is closed`, `${loanRow.loanNumber} is fully repaid.`);
     }
     return 'PAID';

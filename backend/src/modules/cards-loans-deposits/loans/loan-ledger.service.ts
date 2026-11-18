@@ -110,26 +110,30 @@ export class LoanLedgerService {
     await tx.loanInstalment.createMany({
       data: rows.map((r, i) => ({ loanId: loan.id, dueDate: dates[i], ...r })),
     });
+    // ADR-0037: the LOAN_DISBURSED audit row commits with the disbursal.
+    await this.audit.write(
+      {
+        customerId: loan.customerId,
+        actorType: ActorType.SYSTEM,
+        action: 'LOAN_DISBURSED',
+        metadata: {
+          loanId: loan.id,
+          loanNumber: loan.loanNumber,
+          applicationId: loan.applicationId,
+          principalPaise: Number(loan.principalPaise),
+          feePaise: Number(loan.processingFeePaise),
+          accountId: loan.repaymentAccountId,
+        },
+      },
+      tx,
+    );
     return loan;
   }
 
-  /** After commit: LOAN_DISBURSED system audit + notification (TD §10). */
+  /** After commit: LOAN_DISBURSED notification (the audit row is written in the disbursal tx, ADR-0037). */
   async disbursedEffects(loanId: string) {
     const loan = await this.prisma.loan.findUniqueOrThrow({ where: { id: loanId } });
     const account = await this.prisma.account.findUniqueOrThrow({ where: { id: loan.repaymentAccountId } });
-    await this.audit.write({
-      customerId: loan.customerId,
-      actorType: ActorType.SYSTEM,
-      action: 'LOAN_DISBURSED',
-      metadata: {
-        loanId,
-        loanNumber: loan.loanNumber,
-        applicationId: loan.applicationId,
-        principalPaise: Number(loan.principalPaise),
-        feePaise: Number(loan.processingFeePaise),
-        accountId: account.id,
-      },
-    });
     await this.notifications.notify(
       loan.customerId,
       'LOAN_DISBURSED',

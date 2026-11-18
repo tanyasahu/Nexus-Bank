@@ -103,12 +103,14 @@ export class DepositsService implements OnModuleInit {
       kind: 'DEPOSIT_OPEN',
       customerLock: true, // Tax Saver FY cap (TD §4.2)
       execute: (tx, action) => this.executeOpen(tx, action),
+      auditInTx: (tx, action, result) => this.auditOpen(tx, action, result),
       afterDone: (action, result) => this.afterOpen(action, result),
     };
     const premature: ProductActionHandler = {
       kind: 'DEPOSIT_PREMATURE',
       customerLock: false,
       execute: (tx, action, body) => this.executePremature(tx, action, body),
+      auditInTx: (tx, action, result) => this.auditPremature(tx, action, result),
       afterDone: (action, result) => this.afterPremature(action, result),
     };
     this.handlers.register(open);
@@ -322,13 +324,21 @@ export class DepositsService implements OnModuleInit {
       `${kindLabel(r.product)} ${r.depositNumber} opened`,
       `${inr(BigInt(r.paidInPaise))} moved into your ${PRODUCT_NAMES[r.product]}.`,
     );
-    await this.audit.write({
-      customerId: action.customerId,
-      actorType: ActorType.CUSTOMER,
-      actorId: action.customerId,
-      action: 'DEPOSIT_OPENED',
-      metadata: { depositId: r.id, actionId: action.id, product: r.product, amountPaise: r.paidInPaise },
-    });
+  }
+
+  /** ADR-0037: written in the confirm tx. */
+  private async auditOpen(tx: Tx, action: ProductAction, result: Record<string, unknown>) {
+    const r = result as { id: string; product: DepositProduct; paidInPaise: number };
+    await this.audit.write(
+      {
+        customerId: action.customerId,
+        actorType: ActorType.CUSTOMER,
+        actorId: action.customerId,
+        action: 'DEPOSIT_OPENED',
+        metadata: { depositId: r.id, actionId: action.id, product: r.product, amountPaise: r.paidInPaise },
+      },
+      tx,
+    );
   }
 
   // ---------------------------------------------------------------- read
@@ -558,12 +568,21 @@ export class DepositsService implements OnModuleInit {
       `${kindLabel(d.product)} ${d.depositNumber} closed early: ${inr(BigInt(r.payoutPaise))} credited`,
       `${inr(BigInt(r.payoutPaise))} was credited to ${r.creditedToAccountMasked}.`,
     );
-    await this.audit.write({
-      customerId: action.customerId,
-      actorType: ActorType.CUSTOMER,
-      actorId: action.customerId,
-      action: 'DEPOSIT_PREMATURE_WITHDRAWN',
-      metadata: { depositId: d.id, actionId: action.id, payoutPaise: r.payoutPaise, interestCreditedPaise: toNum(d.interestCreditedPaise), interestPaidOutPaise: toNum(d.interestPaidOutPaise), from: 'ACTIVE', to: 'CLOSED_PREMATURE' },
-    });
+  }
+
+  /** ADR-0037: written in the confirm tx. */
+  private async auditPremature(tx: Tx, action: ProductAction, result: Record<string, unknown>) {
+    const r = result as { depositId: string; payoutPaise: number };
+    const d = await tx.deposit.findUniqueOrThrow({ where: { id: r.depositId } });
+    await this.audit.write(
+      {
+        customerId: action.customerId,
+        actorType: ActorType.CUSTOMER,
+        actorId: action.customerId,
+        action: 'DEPOSIT_PREMATURE_WITHDRAWN',
+        metadata: { depositId: d.id, actionId: action.id, payoutPaise: r.payoutPaise, interestCreditedPaise: toNum(d.interestCreditedPaise), interestPaidOutPaise: toNum(d.interestPaidOutPaise), from: 'ACTIVE', to: 'CLOSED_PREMATURE' },
+      },
+      tx,
+    );
   }
 }

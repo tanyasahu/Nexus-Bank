@@ -142,10 +142,12 @@ export class ApplicationAdminService {
     const a = await this.prisma.$transaction(async (tx) => {
       const cur = await this.lockOpen(tx, id);
       if (cur.status !== 'SUBMITTED') throw new BankingRuleError('INVALID_STATE', 'Review has already started.');
-      return tx.application.update({ where: { id }, data: { status: 'UNDER_REVIEW', reviewStartedAt: now } });
+      const updated = await tx.application.update({ where: { id }, data: { status: 'UNDER_REVIEW', reviewStartedAt: now } });
+      // ADR-0037: audit rows commit with the transition.
+      await this.audit.write(adminAudit(admin, { customerId: updated.customerId, action: 'APPLICATION_REVIEW_STARTED', metadata: { applicationId: id, reference: updated.reference } }), tx);
+      await this.statusAudit(updated, 'SUBMITTED', 'UNDER_REVIEW', tx);
+      return updated;
     });
-    await this.audit.write(adminAudit(admin, { customerId: a.customerId, action: 'APPLICATION_REVIEW_STARTED', metadata: { applicationId: id, reference: a.reference } }));
-    await this.statusAudit(a, 'SUBMITTED', 'UNDER_REVIEW');
     await this.notifications.notify(a.customerId, 'APPLICATION_UNDER_REVIEW', `${this.label(a)} ${a.reference} is under review`, `We’re reviewing your ${productName(a.productCode)} application.`);
     return this.view(a);
   }
@@ -176,20 +178,22 @@ export class ApplicationAdminService {
             overridden: cur.recommendation !== 'APPROVE',
           },
         });
+        // ADR-0037: the decision's audit rows commit with the decision.
+        await this.audit.write(
+          adminAudit(admin, {
+            customerId: app.customerId,
+            action: 'APPLICATION_APPROVED',
+            metadata: { applicationId: id, reference: app.reference, note, recommendation: app.recommendation, overridden: app.overridden, ...(outcome.auditMetadata ?? {}) },
+          }),
+          tx,
+        );
+        if (from === 'SUBMITTED') await this.statusAudit(app, 'SUBMITTED', 'UNDER_REVIEW', tx);
+        await this.statusAudit(app, 'UNDER_REVIEW', 'APPROVED', tx);
+        if (outcome.status === 'DISBURSED') await this.statusAudit(app, 'APPROVED', 'DISBURSED', tx);
         return { app, outcome };
       },
       { timeout: 30_000 },
     );
-    await this.audit.write(
-      adminAudit(admin, {
-        customerId: app.customerId,
-        action: 'APPLICATION_APPROVED',
-        metadata: { applicationId: id, reference: app.reference, note, recommendation: app.recommendation, overridden: app.overridden, ...(outcome.auditMetadata ?? {}) },
-      }),
-    );
-    if (from === 'SUBMITTED') await this.statusAudit(app, 'SUBMITTED', 'UNDER_REVIEW');
-    await this.statusAudit(app, 'UNDER_REVIEW', 'APPROVED');
-    if (outcome.status === 'DISBURSED') await this.statusAudit(app, 'APPROVED', 'DISBURSED');
     await this.notifications.notify(app.customerId, 'APPLICATION_APPROVED', `${this.label(app)} ${app.reference} approved`, `Your ${productName(app.productCode)} application is approved.`);
     try {
       await outcome.afterCommit?.();
@@ -207,7 +211,7 @@ export class ApplicationAdminService {
     const app = await this.prisma.$transaction(async (tx) => {
       const cur = await this.lockOpen(tx, id);
       from = cur.status;
-      return tx.application.update({
+      const declined = await tx.application.update({
         where: { id },
         data: {
           status: 'DECLINED',
@@ -219,27 +223,33 @@ export class ApplicationAdminService {
           overridden: cur.recommendation !== 'DECLINE',
         },
       });
+      // ADR-0037: audit rows commit with the decision.
+      await this.audit.write(
+        adminAudit(admin, {
+          customerId: declined.customerId,
+          action: 'APPLICATION_DECLINED',
+          metadata: { applicationId: id, reference: declined.reference, note, recommendation: declined.recommendation, overridden: declined.overridden },
+        }),
+        tx,
+      );
+      if (from === 'SUBMITTED') await this.statusAudit(declined, 'SUBMITTED', 'UNDER_REVIEW', tx);
+      await this.statusAudit(declined, 'UNDER_REVIEW', 'DECLINED', tx);
+      return declined;
     });
-    await this.audit.write(
-      adminAudit(admin, {
-        customerId: app.customerId,
-        action: 'APPLICATION_DECLINED',
-        metadata: { applicationId: id, reference: app.reference, note, recommendation: app.recommendation, overridden: app.overridden },
-      }),
-    );
-    if (from === 'SUBMITTED') await this.statusAudit(app, 'SUBMITTED', 'UNDER_REVIEW');
-    await this.statusAudit(app, 'UNDER_REVIEW', 'DECLINED');
     await this.notifications.notify(app.customerId, 'APPLICATION_DECLINED', `${this.label(app)} ${app.reference} declined`, 'We couldn’t approve this application right now. You can apply again after 30 days.');
     return this.view(app);
   }
 
   /** TD §10 system event for every transition. */
-  statusAudit(a: Application, from: string | null, to: string) {
-    return this.audit.write({
-      customerId: a.customerId,
-      actorType: ActorType.SYSTEM,
-      action: 'APPLICATION_STATUS_CHANGED',
-      metadata: { applicationId: a.id, reference: a.reference, from, to, at: istDate(this.clock.now()) },
-    });
+  statusAudit(a: Application, from: string | null, to: string, tx?: Prisma.TransactionClient) {
+    return this.audit.write(
+      {
+        customerId: a.customerId,
+        actorType: ActorType.SYSTEM,
+        action: 'APPLICATION_STATUS_CHANGED',
+        metadata: { applicationId: a.id, reference: a.reference, from, to, at: istDate(this.clock.now()) },
+      },
+      tx,
+    );
   }
 }

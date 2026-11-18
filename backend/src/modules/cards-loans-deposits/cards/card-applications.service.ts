@@ -197,17 +197,21 @@ export class CardApplicationsService implements ApplicationApprover, OnModuleIni
       },
       tx,
     );
+    // ADR-0037: the CARD_ISSUED audit row commits with the issue and the joining fee.
+    await this.audit.write(
+      {
+        customerId: card.customerId,
+        actorType: ActorType.SYSTEM,
+        action: 'CARD_ISSUED',
+        metadata: { cardId: card.id, kind: 'CREDIT', accountId: card.accountId, panLast4: card.panLast4, reason: 'APPLICATION', applicationId: card.applicationId, creditLimitPaise: Number(limit) },
+      },
+      tx,
+    );
     return card;
   }
 
-  /** After commit: CARD_ISSUED notification and system audit (TD §10). */
+  /** After commit: CARD_ISSUED notification (the audit row is written in the approval tx, ADR-0037). */
   async afterIssued(card: Card, limit: bigint) {
     await this.notifications.notify(card.customerId, 'CARD_ISSUED', `Your Signature Credit Card ••${card.panLast4} is ready`, `Credit limit ₹${(Number(limit) / 100).toLocaleString('en-IN')}. A ₹2,500 joining fee has been charged.`);
-    await this.audit.write({
-      customerId: card.customerId,
-      actorType: ActorType.SYSTEM,
-      action: 'CARD_ISSUED',
-      metadata: { cardId: card.id, kind: 'CREDIT', accountId: card.accountId, panLast4: card.panLast4, reason: 'APPLICATION', applicationId: card.applicationId, creditLimitPaise: Number(limit) },
-    });
   }
 }

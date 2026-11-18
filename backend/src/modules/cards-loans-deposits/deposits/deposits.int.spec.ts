@@ -16,6 +16,7 @@ import { SandboxClock } from '../../banking/sandbox/sandbox-clock.service';
 import { call, key, newCustomer, productLedgerAccount, TestCustomer, useIntApp } from '../../../test-support/int-harness';
 import { parseYmd } from './deposit-math';
 import { DepositsJobs } from './deposits.jobs';
+import { AuditService } from '../../customer-identity/audit/audit.service';
 
 jest.setTimeout(240_000);
 const ctx = useIntApp();
@@ -527,5 +528,28 @@ describe('recurring deposits', () => {
       await reconciles(c.accountId);
       await reconciles(d.ledgerAccountId);
     }
+  });
+});
+
+describe('ADR-0037 audit atomicity', () => {
+  it('DEPOSIT_OPEN: a failing audit write rolls the deposit and its funding back', async () => {
+    const c = await newCustomer(ctx, 'Datm');
+    await topUp(c.accountId, 20_000_000n);
+    const before = await balance(c.accountId);
+    const created = await call(ctx, c.id, 'POST', '/deposits', { fundingAccountId: c.accountId, ...FIXTURE_FD }, { 'idempotency-key': key() });
+    const audit = ctx.app.get(AuditService);
+    const real = audit.write.bind(audit);
+    const spy = jest.spyOn(audit, 'write').mockImplementation((input, tx) => {
+      if (input.action === 'DEPOSIT_OPENED') throw new Error('audit down');
+      return real(input, tx);
+    });
+    try {
+      expect((await confirm(c, created.body.actionId, created.body.devOtp)).status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await ctx.prisma.deposit.count({ where: { customerId: c.id } })).toBe(0);
+    expect(await balance(c.accountId)).toBe(before);
+    expect((await ctx.prisma.productAction.findUniqueOrThrow({ where: { id: created.body.actionId } })).status).toBe('AWAITING_OTP');
   });
 });

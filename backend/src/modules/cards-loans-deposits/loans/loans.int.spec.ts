@@ -16,6 +16,7 @@ import { SandboxClock } from '../../banking/sandbox/sandbox-clock.service';
 import { sandboxScore } from '../applications/recommendation';
 import { amortise, dateOnly } from './loan-math';
 import { LoansJobs } from './loans.jobs';
+import { AuditService } from '../../customer-identity/audit/audit.service';
 
 jest.setTimeout(240_000);
 const ctx = useIntApp();
@@ -762,5 +763,91 @@ describe('Pre-approved personal loan', () => {
     const other = await customer();
     const o = await call(ctx, c.id, 'POST', '/loans/pre-approved', { amountPaise: 10_000_000, tenureMonths: 12, disbursalAccountId: other.accountId }, { 'idempotency-key': key() });
     expect(o.status).toBe(404);
+  });
+});
+
+// ------------------------------------------------------------------ ADR-0037: audit in the money transaction
+
+describe('ADR-0037 audit atomicity', () => {
+  /** Makes AuditService.write throw for one action (others pass through). */
+  function failAuditFor(action: string) {
+    const audit = ctx.app.get(AuditService);
+    const real = audit.write.bind(audit);
+    return jest.spyOn(audit, 'write').mockImplementation((input, tx) => {
+      if (input.action === action) throw new Error('audit down');
+      return real(input, tx);
+    });
+  }
+
+  it('ProductAction DONE: a failing audit write rolls the foreclosure back; the action stays AWAITING_OTP', async () => {
+    const { c, loanId } = await activeLoan();
+    await fund(c.accountId, 60_000_000n);
+    const created = await call(ctx, c.id, 'POST', `/loans/${loanId}/foreclose`, { fromAccountId: c.accountId }, { 'idempotency-key': key() });
+    const spy = failAuditFor('LOAN_FORECLOSED');
+    try {
+      const r = await confirm(c, created.body.actionId, created.body.devOtp);
+      expect(r.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await ctx.prisma.loan.findUniqueOrThrow({ where: { id: loanId } })).status).toBe('ACTIVE');
+    expect(await ctx.prisma.loanRepayment.count({ where: { loanId, kind: 'FORECLOSURE' } })).toBe(0);
+    expect((await ctx.prisma.productAction.findUniqueOrThrow({ where: { id: created.body.actionId } })).status).toBe('AWAITING_OTP');
+  });
+
+  it('ProductAction DONE: the audit row exists once the action is DONE', async () => {
+    const { c, loanId } = await activeLoan();
+    await fund(c.accountId, 60_000_000n);
+    const created = await call(ctx, c.id, 'POST', `/loans/${loanId}/foreclose`, { fromAccountId: c.accountId }, { 'idempotency-key': key() });
+    const r = await confirm(c, created.body.actionId, created.body.devOtp);
+    expect(r.body.status).toBe('DONE');
+    expect(await ctx.prisma.auditLogEntry.count({ where: { customerId: c.id, action: 'LOAN_FORECLOSED' } })).toBe(1);
+    expect(await ctx.prisma.auditLogEntry.count({ where: { customerId: c.id, action: 'LOAN_CLOSED' } })).toBe(1);
+  });
+
+  it('admin decision: a failing audit write rolls the approval back (no loan, application undecided)', async () => {
+    const c = await customer({ minScore: 800 });
+    const app = await apply(c);
+    const spy = failAuditFor('APPLICATION_APPROVED');
+    try {
+      const r = await approve(app.id);
+      expect(r.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    const a = await ctx.prisma.application.findUniqueOrThrow({ where: { id: app.id } });
+    expect(a.status).toBe('SUBMITTED');
+    expect(a.loanId).toBeNull();
+    expect(await ctx.prisma.loan.count({ where: { customerId: c.id } })).toBe(0);
+    expect(await ctx.prisma.auditLogEntry.count({ where: { customerId: c.id, action: 'LOAN_DISBURSED' } })).toBe(0);
+  });
+
+  it('admin decline: a failing audit write rolls the decline back', async () => {
+    const c = await customer({ minScore: 800 });
+    const app = await apply(c);
+    const spy = failAuditFor('APPLICATION_DECLINED');
+    try {
+      const r = await adminCall(ctx, KARAN, 'POST', `/admin/applications/${app.id}/decline`, { note: 'Not eligible' }, { 'idempotency-key': key() });
+      expect(r.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await ctx.prisma.application.findUniqueOrThrow({ where: { id: app.id } })).status).toBe('SUBMITTED');
+  });
+
+  it('EMI job: a failing audit write rolls the EMI back (instalment stays SCHEDULED, no repayment, no posting)', async () => {
+    const { c, loanId } = await activeLoan();
+    await makeEmi1DueToday(loanId);
+    const before = await ctx.prisma.account.findUniqueOrThrow({ where: { id: c.accountId } });
+    const spy = failAuditFor('EMI_COLLECTED');
+    try {
+      await ctx.app.get(LoansJobs).collectDue();
+    } finally {
+      spy.mockRestore();
+    }
+    const i1 = await ctx.prisma.loanInstalment.findFirstOrThrow({ where: { loanId, seq: 1 } });
+    expect(i1.status).toBe('SCHEDULED');
+    expect(await ctx.prisma.loanRepayment.count({ where: { loanId, status: 'SUCCESS' } })).toBe(0);
+    expect((await ctx.prisma.account.findUniqueOrThrow({ where: { id: c.accountId } })).balancePaise).toBe(before.balancePaise);
   });
 });

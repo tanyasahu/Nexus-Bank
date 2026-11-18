@@ -53,9 +53,13 @@ export class CardPinHandler implements ProductActionHandler, OnModuleInit {
     return { pinSetAt: now.toISOString() };
   }
 
+  /** ADR-0037: the audit row commits with the PIN change. */
+  async auditInTx(tx: Prisma.TransactionClient, action: ProductAction) {
+    await this.audit.write({ customerId: action.customerId, actorType: ActorType.CUSTOMER, actorId: action.customerId, action: 'CARD_PIN_CHANGED', metadata: { cardId: action.targetId, actionId: action.id } }, tx);
+  }
+
   async afterDone(action: ProductAction) {
     const card = await this.cards.owned(action.customerId, action.targetId!);
     await this.notifications.notify(action.customerId, 'CARD_PIN_CHANGED', `PIN changed for card ••${card.panLast4}`, 'If this wasn’t you, block the card under Cards.');
-    await this.audit.write({ customerId: action.customerId, actorType: ActorType.CUSTOMER, actorId: action.customerId, action: 'CARD_PIN_CHANGED', metadata: { cardId: card.id, actionId: action.id } });
   }
 }

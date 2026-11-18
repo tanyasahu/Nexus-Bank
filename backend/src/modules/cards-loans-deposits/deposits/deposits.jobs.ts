@@ -111,6 +111,16 @@ export class DepositsJobs implements OnModuleInit, ComingUpProvider {
             data: { status: 'PAID', paidOn: storedDate(today), lastAttemptOn: storedDate(today), journalEntryId: entry.id },
           });
           await tx.deposit.update({ where: { id: d.id }, data: { paidInPaise: { increment: inst.amountPaise } } });
+          // ADR-0037: audit commits with the instalment posting.
+          await this.audit.write(
+            {
+              customerId: d.customerId,
+              actorType: ActorType.SYSTEM,
+              action: 'RD_INSTALMENT_COLLECTED',
+              metadata: { depositId, instalmentId, seq: inst.seq, amountPaise: Number(inst.amountPaise), from: 'DUE', to: 'PAID' },
+            },
+            tx,
+          );
           return { customerId: d.customerId, number: d.depositNumber, seq: inst.seq, n: d.tenureMonths, amount: inst.amountPaise, product: d.product };
         },
         { timeout: 30_000 },
@@ -151,12 +161,6 @@ export class DepositsJobs implements OnModuleInit, ComingUpProvider {
         `RD instalment ${inr(collected.amount)} paid`,
         `Instalment ${collected.seq}/${collected.n} for RD ${collected.number} was collected.`,
       );
-      await this.audit.write({
-        customerId: collected.customerId,
-        actorType: ActorType.SYSTEM,
-        action: 'RD_INSTALMENT_COLLECTED',
-        metadata: { depositId, instalmentId, seq: collected.seq, amountPaise: Number(collected.amount), from: 'DUE', to: 'PAID' },
-      });
     }
     return true;
   }
@@ -231,6 +235,16 @@ export class DepositsJobs implements OnModuleInit, ComingUpProvider {
         },
         tx,
       );
+      // ADR-0037: audit commits with the interest posting.
+      await this.audit.write(
+        {
+          customerId: d.customerId,
+          actorType: ActorType.SYSTEM,
+          action: 'DEPOSIT_INTEREST_CREDITED',
+          metadata: { depositId: d.id, amountPaise: Number(post.amountPaise), quarterEnd: ymd(post.quarterEnd), capitalised: capitalise },
+        },
+        tx,
+      );
     }
     await tx.deposit.update({
       where: { id },
@@ -253,12 +267,6 @@ export class DepositsJobs implements OnModuleInit, ComingUpProvider {
       `${kindLabel(p.product)} ${p.number} · ${quarterLabel(p.quarterEnd)} interest ${inr(p.amount)}`,
       p.capitalise ? `${inr(p.amount)} interest was added to your deposit.` : `${inr(p.amount)} interest was paid to your linked account.`,
     );
-    await this.audit.write({
-      customerId: p.customerId,
-      actorType: ActorType.SYSTEM,
-      action: 'DEPOSIT_INTEREST_CREDITED',
-      metadata: { depositId: p.depositId, amountPaise: Number(p.amount), quarterEnd: ymd(p.quarterEnd), capitalised: p.capitalise },
-    });
   }
 
   // ---------------------------------------------------------------- job 9: maturity
@@ -318,6 +326,15 @@ export class DepositsJobs implements OnModuleInit, ComingUpProvider {
           },
         });
         await tx.account.update({ where: { id: d.ledgerAccountId }, data: { status: 'CLOSED' } });
+        await this.audit.write(
+          {
+            customerId: d.customerId,
+            actorType: ActorType.SYSTEM,
+            action: 'DEPOSIT_MATURED',
+            metadata: { depositId: id, payoutPaise: Number(moved), finalInterestPaise: Number(final), from: 'ACTIVE', to: 'MATURED' },
+          },
+          tx,
+        );
         return { customerId: d.customerId, number: d.depositNumber, product: d.product, moved, final, capitalise };
       },
       { timeout: 60_000 },
@@ -331,12 +348,6 @@ export class DepositsJobs implements OnModuleInit, ComingUpProvider {
         `${kindLabel(matured.product)} ${matured.number} matured: ${inr(credited)} credited`,
         `${inr(credited)} was credited to your linked account.`,
       );
-      await this.audit.write({
-        customerId: matured.customerId,
-        actorType: ActorType.SYSTEM,
-        action: 'DEPOSIT_MATURED',
-        metadata: { depositId: id, payoutPaise: Number(matured.moved), finalInterestPaise: Number(matured.final), from: 'ACTIVE', to: 'MATURED' },
-      });
     }
   }
 

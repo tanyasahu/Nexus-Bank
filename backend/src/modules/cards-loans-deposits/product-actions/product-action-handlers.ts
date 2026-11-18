@@ -33,6 +33,11 @@ export interface ProductActionHandler {
    * and marks the action FAILED(<code>).
    */
   execute(tx: Prisma.TransactionClient, action: ProductAction, body: ConfirmBody): Promise<Record<string, unknown>>;
-  /** Optional side effects after commit (notifications, audit). Failures here are logged, not surfaced. */
+  /**
+   * ADR-0037: the primary audit row(s) for the action, written in the SAME
+   * transaction as execute(), so the change and its audit row commit together.
+   */
+  auditInTx?(tx: Prisma.TransactionClient, action: ProductAction, result: Record<string, unknown>): Promise<void>;
+  /** Optional side effects after commit (notifications). Failures here are logged, not surfaced. */
   afterDone?(action: ProductAction, result: Record<string, unknown>): Promise<void>;
 }

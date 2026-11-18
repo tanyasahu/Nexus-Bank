@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ActorType, CardChannel, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../customer-identity/audit/audit.service';
@@ -30,6 +30,8 @@ class Decline extends Error {
  */
 @Injectable()
 export class CardPurchaseService {
+  private readonly logger = new Logger(CardPurchaseService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly clock: SandboxClock,
@@ -98,12 +100,13 @@ export class CardPurchaseService {
               createdAt: this.clock.now(),
             },
           });
+          // ADR-0037: the purchase's audit row commits with the money movement.
+          await this.auditPurchase(customerId, cardId, t.id, 'APPROVED', null, amount, input, tx);
           const acct = await tx.account.findUniqueOrThrow({ where: { id: c.accountId } });
           return { t, reference: entry.reference, availableAfter: acct.balancePaise + acct.overdraftLimitPaise - acct.holdPaise };
         },
         { timeout: 30_000 },
       );
-      await this.auditPurchase(customerId, cardId, out.t.id, 'APPROVED', null, amount, input);
       return this.response(out.t.id, 'APPROVED', null, amount, out.reference, out.availableAfter);
     } catch (e) {
       if (!(e instanceof Decline)) throw e;
@@ -133,19 +136,27 @@ export class CardPurchaseService {
         throw err;
       }
       await this.notifications.notify(customerId, 'CARD_TXN_DECLINED', `Card payment declined: ${DECLINE_TEXT[e.code]}`, `${merchant} · card ••${card.panLast4}. No money was taken.`);
-      await this.auditPurchase(customerId, cardId, t.id, 'DECLINED', e.code, amount, input);
+      // ADR-0037 section 3: a decline has no transaction to join; failures are logged, not swallowed silently.
+      try {
+        await this.auditPurchase(customerId, cardId, t.id, 'DECLINED', e.code, amount, input);
+      } catch (err) {
+        this.logger.error(`CARD_PURCHASE_SIMULATED audit failed for declined transaction ${t.id}`, err as Error);
+      }
       return this.response(t.id, 'DECLINED', e.code, amount, null, null);
     }
   }
 
-  private auditPurchase(customerId: string, cardId: string, transactionId: string, status: string, declineCode: string | null, amount: bigint, input: PurchaseInput) {
-    return this.audit.write({
-      customerId,
-      actorType: ActorType.CUSTOMER,
-      actorId: customerId,
-      action: 'CARD_PURCHASE_SIMULATED',
-      metadata: { cardId, transactionId, status, declineCode, amountPaise: Number(amount), channel: input.channel, international: input.international },
-    });
+  private auditPurchase(customerId: string, cardId: string, transactionId: string, status: string, declineCode: string | null, amount: bigint, input: PurchaseInput, tx?: Prisma.TransactionClient) {
+    return this.audit.write(
+      {
+        customerId,
+        actorType: ActorType.CUSTOMER,
+        actorId: customerId,
+        action: 'CARD_PURCHASE_SIMULATED',
+        metadata: { cardId, transactionId, status, declineCode, amountPaise: Number(amount), channel: input.channel, international: input.international },
+      },
+      tx,
+    );
   }
 
   private response(transactionId: string, status: string, declineCode: string | null, amount: bigint, reference: string | null, availableAfter: bigint | null) {
