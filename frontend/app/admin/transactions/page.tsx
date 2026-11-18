@@ -31,13 +31,13 @@ function Transactions() {
   return (
     <>
       <PageHeader title="Transaction management" />
+      <AdminTabs
+        label="Transaction views"
+        tabs={[{ key: "payments", label: "Payments" }, { key: "ledger", label: "Ledger entries" }]}
+        value={v}
+        onChange={(k) => { setOpen(null); setView(k); }}
+      />
       <Card className="min-w-0">
-        <AdminTabs
-          label="Transaction views"
-          tabs={[{ key: "payments", label: "Payments" }, { key: "ledger", label: "Ledger entries" }]}
-          value={v}
-          onChange={(k) => { setOpen(null); setView(k); }}
-        />
         {v === "payments" ? (
           <PaymentsView open={open} setOpen={setOpen} />
         ) : (
@@ -77,7 +77,7 @@ function PaymentsView({ open, setOpen }: { open: string; setOpen: (v: string | n
         value={status || "ALL"}
         onChange={(k) => reset(() => setStatus(k === "ALL" ? "" : k))}
       />
-      <FilterBar>
+      <FilterBar tight>
         <SearchBox label="Search payments" placeholder="Reference, UTR, payee, customer, account" value={q} onChange={(x) => reset(() => setQ(x))} />
         <Sel label="Method" value={mode} onChange={(x) => reset(() => setMode(x))} options={[["", "All methods"], ["UPI", "UPI"], ["IMPS", "IMPS"], ["NEFT", "NEFT"], ["RTGS", "RTGS"], ["INTERNAL", "Internal"], ["BILLPAY", "Bill pay"]]} />
         <Sel label="Kind" value={kind} onChange={(x) => reset(() => setKind(x))} options={[["", "All kinds"], ["TRANSFER", "Transfer"], ["UPI", "UPI"], ["BILL", "Bill"], ["CARD_BILL", "Card bill"]]} />
@@ -97,7 +97,7 @@ function PaymentsView({ open, setOpen }: { open: string; setOpen: (v: string | n
             rowKey={(r) => r.id}
             empty="No transactions match these filters."
             columns={[
-              { key: "t", header: "Timestamp", render: (r) => <span className="whitespace-nowrap text-admin-ink-2">{formatIst(r.createdAt, true)}</span> },
+              { key: "t", header: "Timestamp", render: (r) => <span className="whitespace-nowrap text-admin-muted">{formatIst(r.createdAt, true)}</span> },
               { key: "ref", header: "Reference", render: (r) => <button type="button" className={cx(linkCls, "bg-transparent p-0")} onClick={() => setOpen(r.id)}>{r.reference}</button> },
               { key: "c", header: "Customer", render: (r) => <CustomerCell c={r.customer} /> },
               { key: "p", header: "Payee", render: (r) => r.payeeName },
@@ -127,7 +127,7 @@ function LedgerView({ open, setOpen, openPayment }: { open: string; setOpen: (v:
   const reset = (fn: () => void) => { fn(); setPage(1); };
   return (
     <>
-      <FilterBar>
+      <FilterBar tight>
         <SearchBox label="Search ledger entries" placeholder="Reference, description, account" value={q} onChange={(x) => reset(() => setQ(x))} />
         <Sel label="Entry type" value={type} onChange={(x) => reset(() => setType(x))} options={[["", "All types"], ...JOURNAL_TYPES.map((t) => [t, typeLabel(t)] as [string, string])]} />
         <DateInput label="From date" value={from} onChange={(x) => reset(() => setFrom(x))} />
@@ -145,7 +145,7 @@ function LedgerView({ open, setOpen, openPayment }: { open: string; setOpen: (v:
             rowKey={(r) => r.id}
             empty="No transactions match these filters."
             columns={[
-              { key: "t", header: "Timestamp", render: (r) => <span className="whitespace-nowrap text-admin-ink-2">{formatIst(r.createdAt, true)}</span> },
+              { key: "t", header: "Timestamp", render: (r) => <span className="whitespace-nowrap text-admin-muted">{formatIst(r.createdAt, true)}</span> },
               { key: "ref", header: "Reference", render: (r) => <button type="button" className={cx(linkCls, "bg-transparent p-0")} onClick={() => setOpen(r.id)}>{r.reference}</button> },
               { key: "type", header: "Type", render: (r) => <StatusChip tone="neutral">{typeLabel(r.type)}</StatusChip> },
               { key: "d", header: "Description", render: (r) => r.description },

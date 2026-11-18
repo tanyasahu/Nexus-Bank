@@ -71,7 +71,7 @@ function Queue() {
                 { key: "c", header: "Auto-checks", render: (r) => (r.autoChecks ? <b className="font-semibold" style={{ color: checksColor(r.autoChecks) }}>{r.autoChecks.passed} of {r.autoChecks.total} passed</b> : "—") },
                 { key: "r", header: "Reason in queue", render: (r) => r.reasonInQueue },
                 { key: "age", header: "Age", render: (r) => <b className="font-semibold" style={{ color: r.ageHours > 48 ? "#A52422" : r.ageHours > 24 ? "#8A4108" : undefined }}>{formatAge(r.ageHours)}</b> },
-                { key: "go", header: <span className="sr-only">Review</span>, render: (r) => <LinkBtn href={`/admin/kyc/${r.submissionId}`} variant="soft" size="sm" aria-label={`Review ${r.customer.name}`}>Review</LinkBtn> },
+                { key: "go", header: <span className="sr-only">Review</span>, align: "right", render: (r) => <LinkBtn href={`/admin/kyc/${r.submissionId}`} variant="soft" size="sm" aria-label={`Review ${r.customer.name}`}>Review</LinkBtn> },
               ]}
             />
             {d ? <Pagination page={page} pageSize={pageSize} total={d.total} onPage={setPage} onPageSize={(s) => { setPageSize(s); setPage(1); }} /> : null}

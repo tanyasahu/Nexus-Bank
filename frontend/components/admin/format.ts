@@ -49,8 +49,8 @@ export function formatAuditTime(v: string): string {
   return `${parts(d, { day: "2-digit", month: "short" })}, ${parts(d, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}`;
 }
 
-export function formatClock(v: string): string {
-  return parts(new Date(v), { hour: "2-digit", minute: "2-digit", hour12: false });
+export function formatClock(v: string, withSeconds = false): string {
+  return parts(new Date(v), { hour: "2-digit", minute: "2-digit", ...(withSeconds ? { second: "2-digit" } : {}), hour12: false });
 }
 
 /** "3 min ago" up to 24 h, then a date; "—" when none. */

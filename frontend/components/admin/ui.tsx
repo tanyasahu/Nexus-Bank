@@ -125,6 +125,20 @@ export function KeyValueList({ data }: { data: Record<string, unknown> }) {
   );
 }
 
+/** The drawer facts: two columns, label above value (AdminTransactions drawer `dl`). */
+export function DlGrid({ rows }: { rows: [string, React.ReactNode][] }) {
+  return (
+    <dl className="m-0 grid grid-cols-2 gap-3 text-[13px]">
+      {rows.map(([k, v]) => (
+        <div key={k} className="min-w-0">
+          <dt className="text-[12px] text-admin-muted">{k}</dt>
+          <dd className="m-0 mt-0.5 break-words font-medium text-admin-ink">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function Dl({ rows }: { rows: [string, React.ReactNode][] }) {
   return (
     <dl className="m-0 grid grid-cols-[130px_1fr] gap-x-4 gap-y-2 text-[13px]">
@@ -151,7 +165,7 @@ export function Skeleton({ rows = 5 }: { rows?: number }) {
 }
 
 export function EmptyState({ children }: { children: React.ReactNode }) {
-  return <div className="px-4 py-10 text-center text-[13px] text-admin-muted">{children}</div>;
+  return <div className="p-10 text-center text-[14px] text-admin-muted">{children}</div>;
 }
 
 export function ErrorState({ onRetry, message = "We couldn't load this. Try again.", error }: { onRetry?: () => void; message?: string; error?: unknown }) {
@@ -224,11 +238,12 @@ const VARIANT: Record<BtnVariant, string> = {
   success: "bg-admin-success text-white hover:bg-admin-ok-fg",
   soft: "bg-admin-blue-soft text-admin-blue-ink hover:bg-[#E0E7FF]",
 };
-const SIZE: Record<BtnSize, string> = { sm: "h-[30px] px-3", md: "h-9 px-3.5", lg: "h-10 px-4", xl: "h-[42px] px-4" };
+// sm is the design's 30px table-row button (12px type, 6px radius); the rest are 8px radius, 13px type.
+const SIZE: Record<BtnSize, string> = { sm: "h-[30px] rounded-md px-3 text-[12px]", md: "h-9 rounded-lg px-3.5 text-[13px]", lg: "h-10 rounded-lg px-4 text-[13px]", xl: "h-[42px] rounded-lg px-4 text-[13px]" };
 
 export function btn(variant: BtnVariant = "secondary", size: BtnSize = "md") {
   return cx(
-    "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-[13px] font-semibold no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-admin-blue disabled:cursor-not-allowed disabled:opacity-50",
+    "inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-semibold no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-admin-blue disabled:cursor-not-allowed disabled:opacity-50",
     VARIANT[variant],
     SIZE[size],
   );
@@ -255,9 +270,9 @@ const TONE: Record<Tone, string> = {
   info: "bg-admin-blue-soft text-admin-blue-ink",
   dark: "bg-admin-ink text-white",
 };
-export function StatusChip({ tone, children, square }: { tone: Tone; children: React.ReactNode; square?: boolean }) {
+export function StatusChip({ tone, children, square, large }: { tone: Tone; children: React.ReactNode; square?: boolean; large?: boolean }) {
   return (
-    <span className={cx("inline-flex items-center whitespace-nowrap px-2 py-0.5 text-[11px] font-semibold", square ? "rounded" : "rounded-full", TONE[tone])}>
+    <span className={cx("inline-flex items-center whitespace-nowrap font-semibold", large ? "px-2.5 py-1 text-[12px]" : "px-2 py-0.5 text-[11px]", square ? "rounded" : "rounded-full", TONE[tone])}>
       {children}
     </span>
   );
@@ -266,6 +281,10 @@ export function StatusChip({ tone, children, square }: { tone: Tone; children: R
 export const customerStatusTone = (s: string): Tone => (s === "ACTIVE" ? "ok" : s === "DEBIT_FROZEN" ? "fail" : s === "TOTAL_FROZEN" ? "dark" : "neutral");
 export const kycTone = (s: string): Tone =>
   s === "APPROVED" ? "ok" : s === "PENDING_REVIEW" ? "info" : s === "ADDITIONAL_INFO_REQUESTED" ? "warn" : s === "REJECTED" ? "fail" : "neutral";
+/** The list's Status column is coloured text, not a chip (AdminCustomers `stColor`, weight 500). */
+export const CustomerStatusText = ({ status }: { status: string }) => (
+  <span className={cx("font-medium", status === "ACTIVE" ? "text-admin-ok-fg" : status === "CLOSED" ? "text-admin-muted" : "text-admin-fail-fg")}>{STATUS_LABEL[status] ?? status}</span>
+);
 export const CustomerStatusChip = ({ status }: { status: string }) => <StatusChip tone={customerStatusTone(status)}>{STATUS_LABEL[status] ?? status}</StatusChip>;
 export const KycChip = ({ status }: { status: string }) => <StatusChip tone={kycTone(status)}>{KYC_LABEL[status] ?? status}</StatusChip>;
 
@@ -275,9 +294,9 @@ export const PAYMENT_STATUS: Record<string, { label: string; tone: Tone }> = {
   FAILED: { label: "Failed", tone: "fail" },
   AWAITING_OTP: { label: "Awaiting OTP", tone: "neutral" },
 };
-export const PaymentChip = ({ status }: { status: string }) => {
+export const PaymentChip = ({ status, large }: { status: string; large?: boolean }) => {
   const s = PAYMENT_STATUS[status] ?? { label: status, tone: "neutral" as Tone };
-  return <StatusChip tone={s.tone}>{s.label}</StatusChip>;
+  return <StatusChip tone={s.tone} large={large}>{s.label}</StatusChip>;
 };
 
 /* ------------------------------------------------------------------- forms */
@@ -320,15 +339,15 @@ export function DateInput({ label, value, onChange }: { label: string; value: st
   return <input type="date" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={fieldCls} />;
 }
 
-export function FilterBar({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-2 border-b border-admin-divider px-4 py-3.5">{children}</div>;
+export function FilterBar({ children, tight }: { children: React.ReactNode; tight?: boolean }) {
+  return <div className={cx("flex flex-wrap items-center gap-2 border-b border-admin-divider px-4", tight ? "py-3" : "py-3.5")}>{children}</div>;
 }
 
 export function TextInput({ label, ...rest }: React.InputHTMLAttributes<HTMLInputElement> & { label: string }) {
   const id = useId();
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-[13px] font-semibold text-admin-ink">{label}</label>
+      <label htmlFor={id} className="text-[13px] font-medium text-admin-ink">{label}</label>
       <input id={id} {...rest} className={cx(fieldCls, "h-10 w-full", rest.className)} />
     </div>
   );
@@ -338,7 +357,7 @@ export function SelectField({ label, value, onChange, options }: { label: string
   const id = useId();
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-[13px] font-semibold text-admin-ink">{label}</label>
+      <label htmlFor={id} className="text-[13px] font-medium text-admin-ink">{label}</label>
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={cx(fieldCls, "h-10 w-full")}>
         {options.map(([v, l]) => (
           <option key={v} value={v}>{l}</option>
@@ -353,7 +372,7 @@ export function ReasonField({ label, value, onChange, min = 3, max = 500, rows =
   const id = idProp ?? gen;
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-[13px] font-semibold text-admin-ink">{label}</label>
+      <label htmlFor={id} className="text-[13px] font-medium text-admin-ink">{label}</label>
       <textarea
         id={id}
         rows={rows}
@@ -385,7 +404,7 @@ export function AdminTabs({ tabs, value, onChange, label }: { tabs: TabDef[]; va
     setTimeout(() => document.getElementById(`tab-${next.key}`)?.focus(), 0);
   };
   return (
-    <div role="tablist" aria-label={label} className="flex overflow-x-auto border-b border-admin-border">
+    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-admin-border">
       {tabs.map((t, i) => {
         const on = t.key === value;
         return (
@@ -458,26 +477,29 @@ export function Pagination({ page, pageSize, total, onPage, onPageSize, sizes = 
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
-  const nums: number[] = [];
-  for (let p = Math.max(1, page - 2); p <= Math.min(pages, page + 2); p++) nums.push(p);
-  const b = "h-[30px] w-[30px] rounded-md border border-admin-border bg-white text-[13px] text-admin-ink hover:bg-admin-canvas disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-admin-blue";
+  // Design: 1 2 3 … last. Window of two either side of the current page, always first and last, "…" for gaps.
+  const shown = new Set<number>([1, pages]);
+  for (let p = Math.max(1, page - 2); p <= Math.min(pages, page + 2); p++) shown.add(p);
+  const nums = Array.from(shown).sort((a, b) => a - b);
+  const b = "h-[30px] min-w-[30px] rounded-md border border-admin-border bg-white px-1 text-[13px] text-admin-ink hover:bg-admin-canvas disabled:cursor-not-allowed disabled:text-admin-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-admin-blue";
   return (
-    <nav aria-label="Pagination" className="flex flex-wrap items-center justify-between gap-3 border-t border-admin-divider px-4 py-3 text-[13px] text-admin-muted">
-      <div className="flex items-center gap-2">
-        {onPageSize ? (
-          <>
-            <label htmlFor="rows-per-page">Rows per page</label>
-            <select id="rows-per-page" value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} className="h-[30px] rounded-md border border-admin-input-border bg-white px-1.5 text-[13px] text-admin-ink">
-              {sizes.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </>
-        ) : null}
-        <span>{from}–{to} of {total}</span>
-      </div>
+    <nav aria-label="Pagination" className="flex flex-wrap items-center justify-between gap-2 border-t border-admin-divider px-4 py-3 text-[13px] text-admin-muted">
+      {onPageSize ? (
+        <span>
+          <label htmlFor="rows-per-page">Rows per page</label>
+          <select id="rows-per-page" value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} className="ml-1.5 h-[30px] rounded-md border border-admin-input-border bg-white px-1.5 text-[13px] text-admin-ink">
+            {sizes.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </span>
+      ) : null}
+      <span>{from}–{to} of {total}</span>
       <div className="flex items-center gap-1">
         <button type="button" className={b} aria-label="Previous page" disabled={page <= 1} onClick={() => onPage(page - 1)}>‹</button>
-        {nums.map((p) => (
-          <button key={p} type="button" aria-label={`Page ${p}`} aria-current={p === page ? "page" : undefined} onClick={() => onPage(p)} className={cx(b, p === page && "!border-admin-ink !bg-admin-ink font-semibold !text-white")}>{p}</button>
+        {nums.map((p, k) => (
+          <span key={p} className="contents">
+            {k > 0 && p - nums[k - 1] > 1 ? <span className="px-1">…</span> : null}
+            <button type="button" aria-label={`Page ${p}`} aria-current={p === page ? "page" : undefined} onClick={() => onPage(p)} className={cx(b, p === page && "!border-0 !bg-admin-ink font-semibold !text-white")}>{p}</button>
+          </span>
         ))}
         <button type="button" className={b} aria-label="Next page" disabled={page >= pages} onClick={() => onPage(page + 1)}>›</button>
       </div>
@@ -543,7 +565,7 @@ export function Drawer({ title, onClose, children, kicker }: { title: string; on
             {kicker ? <div className="text-[12px] text-admin-muted">{kicker}</div> : null}
             <h2 id={id} className="m-0 break-all text-[20px] font-semibold text-admin-ink">{title}</h2>
           </div>
-          <button type="button" aria-label="Close" onClick={onClose} className="h-8 w-8 shrink-0 rounded-md border border-admin-border text-[16px] text-admin-ink hover:bg-admin-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-admin-blue">✕</button>
+          <button type="button" aria-label="Close" onClick={onClose} className="h-9 w-9 shrink-0 rounded-lg bg-admin-canvas text-[18px] text-admin-ink hover:bg-admin-divider focus-visible:outline focus-visible:outline-2 focus-visible:outline-admin-blue">×</button>
         </div>
         {children}
       </div>

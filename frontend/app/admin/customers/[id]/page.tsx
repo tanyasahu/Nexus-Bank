@@ -41,7 +41,7 @@ function Profile({ id }: { id: string }) {
       {() =>
         c ? (
           <>
-            <Card className="flex flex-wrap items-center gap-4 p-5">
+            <Card className="flex flex-wrap items-center gap-5 p-5">
               <Initials name={c.name} size={56} soft />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -56,16 +56,14 @@ function Profile({ id }: { id: string }) {
                 <Btn variant="dangerTint" onClick={() => setTab("status")}>Change status</Btn>
               ) : null}
             </Card>
-            <Card className="min-w-0">
-              <AdminTabs label="Customer sections" tabs={tabs} value={active} onChange={(k) => setTab(k === "accounts" ? null : k)} />
-              <div role="tabpanel" aria-labelledby={`tab-${active}`} className="p-5">
+            <AdminTabs label="Customer sections" tabs={tabs} value={active} onChange={(k) => setTab(k === "accounts" ? null : k)} />
+            <div role="tabpanel" aria-labelledby={`tab-${active}`} className="min-w-0">
                 {active === "accounts" && <AccountsTab id={id} />}
                 {active === "kyc" && <KycTab id={id} />}
                 {active === "transactions" && <TransactionsTab id={id} />}
                 {active === "timeline" && <TimelineTab id={id} />}
                 {active === "status" && <StatusTab customer={c} onChanged={(n) => { setOverride(n); }} />}
-              </div>
-            </Card>
+            </div>
           </>
         ) : null
       }
@@ -84,7 +82,7 @@ function HoldCard({ title, chip, number, amount, meta, href }: { title: string; 
       <div className="text-[12px] text-admin-muted">{meta}</div>
     </>
   );
-  const cls = "flex flex-col gap-1 rounded-xl border border-admin-border p-4 text-admin-ink no-underline";
+  const cls = "flex flex-col gap-1.5 rounded-xl border border-admin-border bg-white p-4 text-admin-ink no-underline";
   return href ? <Link href={href} className={cx(cls, "hover:bg-admin-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-admin-blue")}>{body}</Link> : <div className={cls}>{body}</div>;
 }
 
@@ -97,9 +95,9 @@ function AccountsTab({ id }: { id: string }) {
     <Async state={state}>
       {(h: CustomerHoldings) => {
         const total = h.accounts.length + h.cards.length + h.loans.length + h.deposits.length;
-        if (total === 0) return <EmptyState>This customer has no accounts or products yet.</EmptyState>;
+        if (total === 0) return <Card><EmptyState>This customer has no accounts or products yet.</EmptyState></Card>;
         return (
-          <div className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
+          <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
             {h.accounts.map((a) => (
               <HoldCard key={a.id} title={`${ACCOUNT_TYPE_LABEL[a.type]}${a.isPrimary ? " · Primary" : ""}`} chip={simpleChip(a.status)} number={a.accountNumber} amount={formatMoney(a.balancePaise)} meta={`Available ${formatMoney(a.availablePaise)}${a.holdPaise ? ` · On hold ${formatMoney(a.holdPaise)}` : ""}`} href={can("accounts.view") ? `/admin/accounts/${a.id}` : undefined} />
             ))}
@@ -127,7 +125,7 @@ function KycTab({ id }: { id: string }) {
   return (
     <Async state={state}>
       {(k) => (
-        <div className="flex flex-col gap-4">
+        <Card className="flex flex-col gap-4 p-5">
           <div className="flex items-center gap-2 text-[13px]">Current status <KycChip status={k.kycStatus} /></div>
           {k.submissions.length === 0 ? <EmptyState>No KYC submissions yet.</EmptyState> : (
             <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
@@ -146,7 +144,7 @@ function KycTab({ id }: { id: string }) {
               ))}
             </ul>
           )}
-        </div>
+        </Card>
       )}
     </Async>
   );
@@ -159,7 +157,7 @@ function TransactionsTab({ id }: { id: string }) {
   return (
     <Async state={state}>
       {(p) => (
-        <div className="flex flex-col gap-3">
+        <Card className="flex flex-col">
           <DataTable
             label="Customer payments"
             minWidth={700}
@@ -175,8 +173,8 @@ function TransactionsTab({ id }: { id: string }) {
               { key: "a", header: "Amount", align: "right", render: (r) => <b className="font-semibold">{formatMoney(r.amountPaise)}</b> },
             ]}
           />
-          <Link href={`/admin/transactions?view=payments&customerId=${id}`} className={cx(linkCls, "text-[13px]")}>Open in Transactions →</Link>
-        </div>
+          <Link href={`/admin/transactions?view=payments&customerId=${id}`} className={cx(linkCls, "border-t border-admin-divider px-4 py-3 text-[13px]")}>Open in Transactions →</Link>
+        </Card>
       )}
     </Async>
   );
@@ -202,11 +200,11 @@ function TimelineTab({ id }: { id: string }) {
   return (
     <Async state={state}>
       {(d) =>
-        d.items.length === 0 ? <EmptyState>No activity recorded for this customer.</EmptyState> : (
-          <div className="flex flex-col gap-3">
+        d.items.length === 0 ? <Card><EmptyState>No activity recorded for this customer.</EmptyState></Card> : (
+          <Card className="flex flex-col gap-3 p-5">
             <ol className="m-0 flex list-none flex-col gap-3 p-0">
               {d.items.map((e) => (
-                <li key={e.id} className="flex items-start gap-3 text-[13px]">
+                <li key={e.id} className="flex items-start gap-3.5 text-[13px]">
                   <span aria-hidden="true" className="mt-1 h-3 w-3 shrink-0 rounded-full" style={{ background: dotColor(e) }} />
                   <time className="w-[130px] shrink-0 text-admin-muted" dateTime={e.createdAt}>{formatAuditTime(e.createdAt)}</time>
                   <div className="min-w-0">
@@ -217,7 +215,7 @@ function TimelineTab({ id }: { id: string }) {
               ))}
             </ol>
             {d.items.length < d.total ? <div><Btn onClick={() => setPages((p) => p + 1)}>Load more</Btn></div> : null}
-          </div>
+          </Card>
         )
       }
     </Async>
@@ -307,10 +305,10 @@ function StatusTab({ customer, onChanged }: { customer: AdminCustomer; onChanged
   }
 
   return (
-    <div className="max-w-[720px] flex flex-col gap-4">
-      <h2 className="m-0 text-[15px] font-semibold">Customer status management</h2>
-      <fieldset className="m-0 flex flex-col gap-2.5 border-0 p-0">
-        <legend className="mb-2 text-[13px] font-semibold">Action</legend>
+    <Card className="flex max-w-[720px] flex-col gap-3.5 p-6">
+      <h2 className="m-0 text-[17px] font-semibold">Customer status management</h2>
+      <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+        <legend className="mb-2 text-[13px] font-medium">Action</legend>
         {OPTIONS.map((o) => {
           const current = customer.status === o.to;
           const why = disabledReason(o.to);
@@ -319,11 +317,11 @@ function StatusTab({ customer, onChanged }: { customer: AdminCustomer; onChanged
           const id = `status-${o.to}`;
           return (
             <div key={o.to}>
-              <label htmlFor={id} className={cx("flex items-start gap-3 rounded-[10px] p-3.5", sel === o.to ? "border-[1.5px] border-admin-blue bg-admin-selected" : "border border-admin-border", disabled ? "opacity-75" : "cursor-pointer")}>
+              <label htmlFor={id} className={cx("flex items-start gap-2.5 rounded-[10px] border-[1.5px] p-3", sel === o.to ? "border-admin-blue bg-admin-selected" : "border-admin-border bg-white", disabled ? "opacity-75" : "cursor-pointer")}>
                 <input id={id} type="radio" name="status-action" className="mt-1" disabled={disabled} checked={sel === o.to} onChange={() => { setSel(o.to); setFormError(null); setDone(null); }} />
                 <span className="flex flex-col gap-0.5">
-                  <span className="flex items-center gap-2 text-[14px] font-semibold">{title}{current ? <StatusChip tone="neutral">Current</StatusChip> : null}</span>
-                  <span className="text-[12px] text-admin-muted">{o.desc}</span>
+                  <span className="flex items-center gap-2 text-[13px] font-semibold">{title}{current ? <StatusChip tone="neutral">Current</StatusChip> : null}</span>
+                  <span className="text-[13px] text-admin-muted">{o.desc}</span>
                   {!current && why ? <span className="text-[12px] text-admin-fail-fg">{why}</span> : null}
                 </span>
               </label>
@@ -338,8 +336,8 @@ function StatusTab({ customer, onChanged }: { customer: AdminCustomer; onChanged
       </fieldset>
       <ReasonField label="Reason (visible in audit log)" value={reason} onChange={(v) => { setReason(v); setFormError(null); }} error={formError && formError.startsWith("Enter") ? formError : null} />
       {formError && !formError.startsWith("Enter") ? <p role="alert" className="m-0 text-[13px] text-admin-fail-fg">{formError}</p> : null}
-      <div className="rounded-lg bg-admin-blue-soft px-3 py-2.5 text-[12px] text-admin-info-fg">This takes effect immediately and is recorded in the audit log with your name and role.</div>
-      <div className="flex gap-2.5">
+      <div className="rounded-[10px] bg-admin-blue-soft px-3.5 py-3 text-[12px] text-admin-info-fg">This takes effect immediately and is recorded in the audit log with your name and role.</div>
+      <div className="flex justify-end gap-2">
         <Btn size="lg" onClick={() => { setSel(null); setReason(""); setFormError(null); setApiError(null); }}>Cancel</Btn>
         <Btn size="lg" variant={sel === "ACTIVE" ? "primary" : "danger"} onClick={submit} disabled={busy}>{sel ? CONFIRM_LABEL[sel] : "Apply change"}</Btn>
       </div>
@@ -349,17 +347,17 @@ function StatusTab({ customer, onChanged }: { customer: AdminCustomer; onChanged
           {blockers.map((b) => <span key={b}>• {b}</span>)}
         </div>
       ) : null}
-      {done ? <div role="status" className="rounded-lg border border-[#B5E3CF] bg-admin-ok-bg px-3 py-2.5 text-[13px] text-admin-ok-fg">{done}</div> : null}
+      {done ? <div role="status" className="rounded-[10px] border border-[#B5E3CF] bg-admin-ok-bg px-3.5 py-3 text-[13px] text-admin-ok-fg">{done}</div> : null}
       {confirm ? (
         <Modal title={`Close ${customer.name}? This cannot be undone.`} onClose={() => setConfirm(false)}>
           <p className="m-0 mb-4 text-[13px] text-admin-muted">Every account will be closed and every card blocked. The reason is recorded in the audit log.</p>
-          <div className="flex justify-end gap-2.5">
+          <div className="flex justify-end gap-2">
             <Btn size="lg" onClick={() => setConfirm(false)}>Cancel</Btn>
             <Btn size="lg" variant="danger" onClick={apply} disabled={busy}>Close customer</Btn>
           </div>
         </Modal>
       ) : null}
-    </div>
+    </Card>
   );
 }
 

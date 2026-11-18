@@ -21,12 +21,10 @@ export default function CardsPage() {
   return (
     <>
       <PageHeader title="Cards" />
-      <Card className="min-w-0">
-        <AdminTabs label="Card sections" tabs={tabs} value={active} onChange={setTab} />
-        <div role="tabpanel" aria-labelledby={`tab-${active}`}>
-          {active === "cards" ? <CardList /> : <ApplicationsPanel type="CREDIT_CARD" />}
-        </div>
-      </Card>
+      <AdminTabs label="Card sections" tabs={tabs} value={active} onChange={setTab} />
+      <div role="tabpanel" aria-labelledby={`tab-${active}`} className="flex min-w-0 flex-col gap-4">
+        {active === "cards" ? <CardList /> : <ApplicationsPanel type="CREDIT_CARD" />}
+      </div>
     </>
   );
 }
@@ -46,8 +44,8 @@ function CardList() {
   const d = state.data;
   const reset = (fn: () => void) => { fn(); setPage(1); };
   return (
-    <>
-      <FilterBar>
+    <Card className="min-w-0">
+      <FilterBar tight>
         <SearchBox label="Search cards" placeholder="Last four digits, customer name or number" value={q} onChange={(v) => reset(() => setQ(v))} />
         <Sel label="Kind" value={kind} onChange={(v) => reset(() => setKind(v))} options={[["", "Kind: any"], ["DEBIT", "Debit"], ["CREDIT", "Credit"]]} />
         <Sel label="Status" value={status} onChange={(v) => reset(() => setStatus(v))} options={[["", "Status: any"], ["ACTIVE", "Active"], ["LOCKED", "Locked"], ["BLOCKED", "Blocked"]]} />
@@ -74,6 +72,6 @@ function CardList() {
           {d ? <Pagination page={page} pageSize={pageSize} total={d.total} onPage={setPage} onPageSize={(s) => { setPageSize(s); setPage(1); }} /> : null}
         </>
       )}
-    </>
+    </Card>
   );
 }

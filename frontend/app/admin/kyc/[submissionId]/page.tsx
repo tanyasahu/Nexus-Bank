@@ -49,7 +49,7 @@ function Body({ d, onChange }: { d: KycDetail; onChange: (d: KycDetail) => void 
 
   const hours = Math.floor((Date.now() - new Date(d.submittedAt).getTime()) / 3_600_000);
   const sub = `Submitted ${formatIst(d.submittedAt)}${hours >= 0 ? ` · in queue ${formatAge(hours)}` : ""}`;
-  const chip = d.status === "PENDING_REVIEW" ? <StatusChip tone="warn">Manual review</StatusChip> : d.status === "APPROVED" ? <StatusChip tone="ok">Approved</StatusChip> : d.status === "REJECTED" ? <StatusChip tone="fail">Rejected</StatusChip> : d.status === "ADDITIONAL_INFO_REQUESTED" ? <StatusChip tone="warn">Info requested</StatusChip> : <KycChip status={d.status} />;
+  const chip = d.status === "PENDING_REVIEW" ? <StatusChip large tone="warn">Manual review</StatusChip> : d.status === "APPROVED" ? <StatusChip large tone="ok">Approved</StatusChip> : d.status === "REJECTED" ? <StatusChip large tone="fail">Rejected</StatusChip> : d.status === "ADDITIONAL_INFO_REQUESTED" ? <StatusChip large tone="warn">Info requested</StatusChip> : <KycChip status={d.status} />;
 
   const docs = d.documents ?? {};
   const panData = pick(docs, /pan/i);
@@ -76,25 +76,25 @@ function Body({ d, onChange }: { d: KycDetail; onChange: (d: KycDetail) => void 
   }
 
   const tabBtn = (k: DocTab, label: string) => (
-    <button key={k} type="button" aria-pressed={docTab === k} onClick={() => setDocTab(k)} className={`h-9 rounded-lg border px-3.5 text-[13px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-admin-blue ${docTab === k ? "border-admin-blue bg-admin-selected text-admin-blue-ink" : "border-admin-input-border bg-white text-admin-ink"}`}>{label}</button>
+    <button key={k} type="button" aria-pressed={docTab === k} onClick={() => setDocTab(k)} className={`h-8 rounded-md border px-2.5 text-[12px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-admin-blue ${docTab === k ? "border-admin-blue bg-admin-selected text-admin-blue-ink" : "border-admin-input-border bg-white text-admin-ink-2"}`}>{label}</button>
   );
 
   return (
     <>
       <div className="text-[13px]"><Link href="/admin/kyc" className={linkCls}>← KYC &amp; Compliance</Link></div>
-      <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+      <Card className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
         <div>
-          <h1 className="m-0 text-[22px] font-semibold">{d.customer.name} · {d.customer.customerNumber ?? "No customer number"}</h1>
+          <h1 className="m-0 text-[18px] font-semibold">{d.customer.name} · {d.customer.customerNumber ?? "No customer number"}</h1>
           <p className="m-0 mt-1 text-[13px] text-admin-muted">{sub}</p>
         </div>
         {chip}
       </Card>
-      <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
+      <div className="grid items-start gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
         <div className="flex min-w-0 flex-col gap-4">
-          <Card className="flex flex-col gap-3 p-5">
-            <h2 className="m-0 text-[16px] font-semibold">Declared documents</h2>
+          <Card className="flex flex-col gap-3 p-4">
+            <h2 className="m-0 text-[15px] font-semibold">Declared documents</h2>
             <p className="m-0 text-[12px] text-admin-muted">Sample data only. Nothing is verified against a real source.</p>
-            <div role="group" aria-label="Document" className="flex flex-wrap gap-2">
+            <div role="group" aria-label="Document" className="flex flex-wrap gap-1.5">
               {tabBtn("pan", "PAN card")}
               {tabBtn("aadhaar", "Aadhaar")}
               {tabBtn("address", "Address")}
@@ -104,7 +104,7 @@ function Body({ d, onChange }: { d: KycDetail; onChange: (d: KycDetail) => void 
             <details className="text-[13px]"><summary className="cursor-pointer font-semibold text-admin-ink">Applicant details</summary><div className="mt-2"><KeyValueList data={d.personalInfo} /></div></details>
           </Card>
           <Card className="flex flex-col gap-2 p-5">
-            <h2 className="m-0 text-[16px] font-semibold">Previous submissions</h2>
+            <h2 className="m-0 text-[15px] font-semibold">Previous submissions</h2>
             {d.previousSubmissions.length === 0 ? <p className="m-0 text-[13px] text-admin-muted">No earlier submissions.</p> : (
               <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[13px]">
                 {d.previousSubmissions.map((p) => (
@@ -118,8 +118,8 @@ function Body({ d, onChange }: { d: KycDetail; onChange: (d: KycDetail) => void 
             )}
           </Card>
         </div>
-        <Card className="flex min-w-0 flex-col gap-4 p-5">
-          <h2 className="m-0 text-[16px] font-semibold">Automated checks</h2>
+        <Card className="flex min-w-0 flex-col gap-2.5 p-5">
+          <h2 className="m-0 text-[15px] font-semibold">Automated checks</h2>
           <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
             {d.checks.map((c) => (
               <li key={c.code} className="flex flex-col gap-0.5 border-b border-admin-divider pb-2.5 text-[13px] last:border-0">
@@ -128,21 +128,21 @@ function Body({ d, onChange }: { d: KycDetail; onChange: (d: KycDetail) => void 
               </li>
             ))}
           </ul>
-          <div className="flex flex-col gap-1 text-[13px]">
-            <h3 className="m-0 text-[14px] font-semibold">Screening</h3>
-            <div className="flex justify-between"><span className="text-admin-muted">Face match</span><b className="font-semibold">{d.autoChecks ? `${d.autoChecks.faceMatchPercent}%` : "—"}</b></div>
-            <div className="flex justify-between gap-3"><span className="text-admin-muted">Risk flags</span><b className="text-right font-semibold">{d.autoChecks && d.autoChecks.riskFlags.length ? d.autoChecks.riskFlags.join(", ") : "None"}</b></div>
+          <div className="mt-2 flex flex-col gap-1.5 text-[13px]">
+            <h3 className="m-0 mb-1 text-[15px] font-semibold">Screening</h3>
+            <div className="flex justify-between"><span>Face match</span><b className="font-semibold" style={{ color: d.autoChecks && d.autoChecks.faceMatchPercent >= 80 ? "#0E6B4C" : "#8A4108" }}>{d.autoChecks ? `${d.autoChecks.faceMatchPercent}%` : "—"}</b></div>
+            <div className="flex justify-between gap-3"><span>Risk flags</span><b className="text-right font-semibold" style={{ color: d.autoChecks && d.autoChecks.riskFlags.length ? "#8A4108" : "#0E6B4C" }}>{d.autoChecks && d.autoChecks.riskFlags.length ? d.autoChecks.riskFlags.join(", ") : "None"}</b></div>
           </div>
           {d.reviewerNote ? <div className="rounded-lg bg-admin-canvas px-3 py-2.5 text-[13px]"><b className="font-semibold">Reviewer note:</b> {d.reviewerNote}{d.reviewedBy ? ` (${d.reviewedBy.name})` : ""}</div> : null}
           {outcome ? (
-            <div role="status" className={`rounded-lg px-3 py-3 text-[13px] font-semibold ${d.status === "REJECTED" ? "bg-admin-fail-bg text-admin-fail-fg" : "border border-[#B5E3CF] bg-admin-ok-bg text-admin-ok-fg"}`}>{outcome}</div>
+            <div role="status" className={`rounded-[10px] border p-3 text-[13px] text-admin-ink ${d.status === "REJECTED" ? "border-[#F5C2C1] bg-admin-fail-bg" : "border-[#B5E3CF] bg-admin-ok-bg"}`}>{outcome}</div>
           ) : reviewable ? (
             <div className="flex flex-col gap-3">
               <ReasonField id="kyc-approve-note" label="Note (optional)" value={note} onChange={setNote} min={0} rows={2} hint="Up to 500 characters" />
-              <div className="flex flex-wrap gap-2.5">
-                <Btn size="xl" variant="dangerOutline" disabled={busy} onClick={() => { setNote(""); setError(null); setModal("reject"); }}>Reject</Btn>
-                <Btn size="xl" disabled={busy} onClick={() => { setNote(""); setError(null); setModal("info"); }}>Request more information</Btn>
-                <Btn size="xl" variant="success" disabled={busy} onClick={() => void run(() => adminApi.kycApprove(d.submissionId, note.trim() || undefined), (r) => `KYC approved. ${r.customer.name}'s account activation was recalculated.`)}>Approve KYC</Btn>
+              <div className="flex flex-wrap gap-2">
+                <Btn size="xl" className="flex-1" variant="dangerOutline" disabled={busy} onClick={() => { setNote(""); setError(null); setModal("reject"); }}>Reject</Btn>
+                <Btn size="xl" className="flex-1" disabled={busy} onClick={() => { setNote(""); setError(null); setModal("info"); }}>Request more information</Btn>
+                <Btn size="xl" className="flex-1" variant="success" disabled={busy} onClick={() => void run(() => adminApi.kycApprove(d.submissionId, note.trim() || undefined), (r) => `KYC approved. ${r.customer.name}'s account activation was recalculated.`)}>Approve KYC</Btn>
               </div>
               {error && !modal ? <p role="alert" className="m-0 text-[13px] text-admin-fail-fg">{error}</p> : null}
             </div>
@@ -186,19 +186,19 @@ function DecisionModal({ title, presets, confirmLabel, confirmVariant, footnote,
   const [err, setErr] = useState<string | null>(null);
   return (
     <Modal title={title} onClose={onClose}>
-      <div className="flex flex-col gap-3.5">
+      <div className="flex flex-col gap-3">
         {presets ? (
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="kyc-preset" className="text-[13px] font-semibold">Reason</label>
+            <label htmlFor="kyc-preset" className="text-[13px] font-medium">Reason</label>
             <select id="kyc-preset" value={preset} onChange={(e) => { setPreset(e.target.value); setText(e.target.value.startsWith("Other") ? "" : e.target.value); }} className="h-10 w-full rounded-lg border border-admin-input-border bg-white px-2.5 text-[13px]">
               {PRESETS.map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
           </div>
         ) : null}
         <ReasonField id="kyc-decision-text" label={presets ? "Details" : "Note to the customer"} value={text} onChange={(v) => { setText(v); setErr(null); }} error={err} />
-        <p className="m-0 text-[12px] text-admin-muted">{footnote}</p>
+        <p className="m-0 text-[13px] text-admin-muted">{footnote}</p>
         {error ? <p role="alert" className="m-0 text-[13px] text-admin-fail-fg">{error}</p> : null}
-        <div className="flex justify-end gap-2.5">
+        <div className="flex justify-end gap-2">
           <Btn size="lg" onClick={onClose}>Cancel</Btn>
           <Btn size="lg" variant={confirmVariant} disabled={busy} onClick={() => (validReason(text) ? onConfirm(text.trim()) : setErr("Enter 3 to 500 characters."))}>{confirmLabel}</Btn>
         </div>

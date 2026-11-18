@@ -46,7 +46,7 @@ function Review({ id }: { id: string }) {
 function Row({ k, v, tone }: { k: string; v: React.ReactNode; tone?: string }) {
   return (
     <div className="flex items-center justify-between gap-3 border-b border-admin-divider py-2 text-[13px] last:border-0">
-      <span className="text-admin-muted">{k}</span>
+      <span>{k}</span>
       <b className="text-right font-semibold" style={tone ? { color: tone } : undefined}>{v}</b>
     </div>
   );
@@ -99,16 +99,16 @@ function ReviewBody({ a, onChange }: { a: AdminApplication; onChange: (a: AdminA
   return (
     <>
       <div className="text-[13px]"><Link href={isCard ? "/admin/cards?tab=applications" : "/admin/loans?tab=applications"} className={linkCls}>← Applications</Link></div>
-      <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+      <Card className="flex flex-wrap items-center justify-between gap-4 px-5 py-[18px]">
         <div>
-          <h1 className="m-0 text-[22px] font-semibold">{a.reference} · {a.customer.name}</h1>
+          <h1 className="m-0 text-[18px] font-semibold">{a.reference} · {a.customer.name}</h1>
           <p className="m-0 mt-1 text-[13px] text-admin-muted">{summary}</p>
         </div>
-        <AppStatusChip status={a.status} />
+        <AppStatusChip large status={a.status} />
       </Card>
-      <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
-        <Card className="flex flex-col gap-2 p-5">
-          <h2 className="m-0 text-[16px] font-semibold">Eligibility assessment</h2>
+      <div className="grid items-start gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
+        <Card className="flex flex-col gap-2.5 p-5">
+          <h2 className="m-0 mb-1 text-[15px] font-semibold">Eligibility assessment</h2>
           <div>
             <Row k="Age" v={`${a.ageYears} years`} />
             <Row k="Declared monthly income" v={formatMoney(a.monthlyIncomePaise)} />
@@ -116,15 +116,15 @@ function ReviewBody({ a, onChange }: { a: AdminApplication; onChange: (a: AdminA
             <Row k={isCard ? "FOIR" : "FOIR incl. this EMI"} v={a.foirBps === null ? "—" : `${(a.foirBps / 100).toFixed(0)}%`} />
             <Row k="Existing EMIs" v={formatMoney(a.existingEmiPaise)} />
           </div>
-          <div className={`rounded-lg px-3 py-2.5 text-[12px] ${recTone}`}>
+          <div className={`rounded-lg px-3 py-2.5 text-[13px] font-medium ${recTone}`}>
             <b>Auto-recommendation: {recLabel}</b>
             {a.recommendationReasons.length ? (
               <ul className="m-0 mt-1 list-disc pl-4">{a.recommendationReasons.map((r) => <li key={r}>{r}</li>)}</ul>
             ) : null}
           </div>
         </Card>
-        <Card className="flex flex-col gap-2 p-5">
-          <h2 className="m-0 text-[16px] font-semibold">Applicant</h2>
+        <Card className="flex flex-col gap-2.5 p-5">
+          <h2 className="m-0 mb-1 text-[15px] font-semibold">Applicant</h2>
           <div>
             <Row k="Customer" v={can("customers.view") ? <Link href={`/admin/customers/${a.customer.id}`} className={linkCls}>{a.customer.name}</Link> : a.customer.name} />
             <Row k="Customer ID" v={a.customer.customerNumber ?? "—"} />
@@ -135,7 +135,7 @@ function ReviewBody({ a, onChange }: { a: AdminApplication; onChange: (a: AdminA
           </div>
         </Card>
         <Card className="flex flex-col gap-3 p-5">
-          <h3 className="m-0 text-[16px] font-semibold">Decision</h3>
+          <h3 className="m-0 text-[15px] font-semibold">Decision</h3>
           <ol className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px]">
             {a.timeline.map((t) => (
               <li key={t.status} className="flex justify-between gap-3">
@@ -145,7 +145,7 @@ function ReviewBody({ a, onChange }: { a: AdminApplication; onChange: (a: AdminA
             ))}
           </ol>
           {decided ? (
-            <div role="status" className={`rounded-lg px-3 py-3 text-[13px] ${a.status === "DECLINED" ? "bg-admin-fail-bg text-admin-fail-fg" : "border border-[#B5E3CF] bg-admin-ok-bg text-admin-ok-fg"}`}>
+            <div role="status" className={`rounded-[10px] border p-3 text-[13px] text-admin-ink ${a.status === "DECLINED" ? "border-[#F5C2C1] bg-[#FFF8F8]" : "border-[#B5E3CF] bg-admin-ok-bg"}`}>
               <b>{a.status === "DECLINED" ? "Declined." : isCard ? "Approved. The card was issued." : `Approved. The loan was disbursed to ${a.disbursalAccountMasked ?? "the customer's account"}.`}</b>
               <div className="mt-1">{a.decidedBy ? `Decided by ${a.decidedBy.name} (${a.decidedBy.role}).` : null}</div>
               {a.decisionNote ? <div>Note: {a.decisionNote}</div> : null}
@@ -157,7 +157,7 @@ function ReviewBody({ a, onChange }: { a: AdminApplication; onChange: (a: AdminA
               <ReasonField label="Credit note" value={note} onChange={(v) => { setNote(v); setNoteError(null); setPending(null); }} error={noteError} />
               {isCard ? (
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="credit-limit" className="text-[13px] font-semibold">Credit limit</label>
+                  <label htmlFor="credit-limit" className="text-[13px] font-medium">Credit limit</label>
                   <div className="flex items-center gap-2">
                     <Btn size="md" aria-label="Decrease credit limit" disabled={limit <= LIMIT_MIN} onClick={() => setLimit((l) => Math.max(LIMIT_MIN, l - LIMIT_STEP))}>−</Btn>
                     <output id="credit-limit" aria-live="polite" className="min-w-[110px] text-center text-[16px] font-semibold">{formatMoney(limit)}</output>
@@ -171,10 +171,10 @@ function ReviewBody({ a, onChange }: { a: AdminApplication; onChange: (a: AdminA
                   This goes against the auto-recommendation. It will be recorded as an override. Press the button again to confirm.
                 </div>
               ) : null}
-              <div className="flex flex-wrap gap-2.5">
-                {a.status === "SUBMITTED" ? <Btn size="xl" disabled={busy} onClick={() => void run(() => adminApi.startReview(a.id))}>Start review</Btn> : null}
-                <Btn size="xl" variant="dangerOutline" disabled={busy} onClick={() => decide("decline")}>{pending === "decline" ? "Confirm decline" : "Decline"}</Btn>
-                <Btn size="xl" variant="success" disabled={busy} onClick={() => decide("approve")}>{pending === "approve" ? "Confirm approve" : "Approve"}</Btn>
+              <div className="flex flex-wrap gap-2">
+                {a.status === "SUBMITTED" ? <Btn size="xl" className="flex-1" disabled={busy} onClick={() => void run(() => adminApi.startReview(a.id))}>Start review</Btn> : null}
+                <Btn size="xl" className="flex-1" variant="dangerOutline" disabled={busy} onClick={() => decide("decline")}>{pending === "decline" ? "Confirm decline" : "Decline"}</Btn>
+                <Btn size="xl" className="flex-1" variant="success" disabled={busy} onClick={() => decide("approve")}>{pending === "approve" ? "Confirm approve" : "Approve"}</Btn>
               </div>
               {error ? <p role="alert" className="m-0 text-[13px] text-admin-fail-fg">{error}</p> : null}
             </>

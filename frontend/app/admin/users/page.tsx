@@ -36,14 +36,12 @@ function Users() {
   return (
     <>
       <PageHeader title="Users, roles & permissions" />
-      <Card className="min-w-0">
-        <AdminTabs label="User management sections" tabs={[{ key: "users", label: "Admin users" }, { key: "roles", label: "Roles" }, { key: "matrix", label: "Permission matrix" }]} value={active} onChange={(k) => setTab(k === "users" ? null : k)} />
-        <div role="tabpanel" aria-labelledby={`tab-${active}`}>
-          {active === "users" && <AdminUsers roles={roles.data?.roles ?? []} onChanged={roles.reload} />}
-          {active === "roles" && <div className="p-5"><Async state={roles}>{(r) => <RoleCards roles={r.roles} />}</Async></div>}
-          {active === "matrix" && <div className="p-5"><Async state={roles}>{(r) => <Matrix roles={r.roles} permissions={r.permissions} />}</Async></div>}
-        </div>
-      </Card>
+      <AdminTabs label="User management sections" tabs={[{ key: "users", label: "Admin users" }, { key: "roles", label: "Roles" }, { key: "matrix", label: "Permission matrix" }]} value={active} onChange={(k) => setTab(k === "users" ? null : k)} />
+      <div role="tabpanel" aria-labelledby={`tab-${active}`} className="min-w-0">
+        {active === "users" && <AdminUsers roles={roles.data?.roles ?? []} onChanged={roles.reload} />}
+        {active === "roles" && <Async state={roles}>{(r) => <RoleCards roles={r.roles} />}</Async>}
+        {active === "matrix" && <Async state={roles}>{(r) => <Matrix roles={r.roles} permissions={r.permissions} />}</Async>}
+      </div>
     </>
   );
 }
@@ -65,12 +63,12 @@ function AdminUsers({ roles, onChanged }: { roles: RoleView[]; onChanged: () => 
   const done = () => { setModal(null); state.reload(); onChanged(); };
   const roleOpts = roles.map((r) => [r.code, r.name] as [string, string]);
   return (
-    <>
-      <FilterBar>
+    <Card className="min-w-0">
+      <FilterBar tight>
         <SearchBox label="Search admin users" placeholder="Name or ID" value={q} onChange={(v) => reset(() => setQ(v))} />
         <Sel label="Role" value={roleCode} onChange={(v) => reset(() => setRoleCode(v))} options={[["", "Role: any"], ...roleOpts]} />
         <Sel label="Status" value={status} onChange={(v) => reset(() => setStatus(v))} options={[["", "Status: any"], ["ACTIVE", "Active"], ["SUSPENDED", "Suspended"]]} />
-        <div className="ml-auto"><Btn variant="primary" onClick={() => setModal({ kind: "add" })}>Add admin user</Btn></div>
+        <div className="ml-auto"><Btn variant="primary" className="!h-[34px] !px-3 !text-[12px]" onClick={() => setModal({ kind: "add" })}>Add admin user</Btn></div>
       </FilterBar>
       <Async state={state}>
         {(r) => (
@@ -109,7 +107,7 @@ function AdminUsers({ roles, onChanged }: { roles: RoleView[]; onChanged: () => 
       </Async>
       {modal?.kind === "add" ? <AddModal roles={roleOpts} onClose={() => setModal(null)} onDone={done} /> : null}
       {modal && modal.kind !== "add" ? <ReasonModal kind={modal.kind} user={modal.user} roles={roleOpts} onClose={() => setModal(null)} onDone={done} /> : null}
-    </>
+    </Card>
   );
 }
 
@@ -133,11 +131,11 @@ function AddModal({ roles, onClose, onDone }: { roles: [string, string][]; onClo
   }
   return (
     <Modal title="Add admin user" onClose={onClose}>
-      <div className="flex flex-col gap-3.5">
+      <div className="flex flex-col gap-3">
         <TextInput label="Name" value={name} onChange={(e) => { setName(e.target.value); setError(null); }} maxLength={60} autoComplete="off" />
         <SelectField label="Role" value={roleCode} onChange={setRoleCode} options={roles} />
         {error ? <p role="alert" className="m-0 text-[13px] text-admin-fail-fg">{error}</p> : null}
-        <div className="flex justify-end gap-2.5">
+        <div className="flex justify-end gap-2">
           <Btn size="lg" onClick={onClose}>Cancel</Btn>
           <Btn size="lg" variant="primary" disabled={busy} onClick={submit}>Add admin user</Btn>
         </div>
@@ -171,11 +169,11 @@ function ReasonModal({ kind, user, roles, onClose, onDone }: { kind: "role" | "s
   }
   return (
     <Modal title={title} onClose={onClose}>
-      <div className="flex flex-col gap-3.5">
+      <div className="flex flex-col gap-3">
         {kind === "role" ? <SelectField label="New role" value={roleCode} onChange={setRoleCode} options={roles} /> : null}
         <ReasonField label="Reason (visible in audit log)" value={reason} onChange={(v) => { setReason(v); setReasonError(null); }} error={reasonError} />
         {error ? <p role="alert" className="m-0 text-[13px] text-admin-fail-fg">{error}</p> : null}
-        <div className="flex justify-end gap-2.5">
+        <div className="flex justify-end gap-2">
           <Btn size="lg" onClick={onClose}>Cancel</Btn>
           <Btn size="lg" variant={kind === "suspend" ? "danger" : "primary"} disabled={busy} onClick={submit}>{label}</Btn>
         </div>
@@ -186,11 +184,11 @@ function ReasonModal({ kind, user, roles, onClose, onDone }: { kind: "role" | "s
 
 function RoleCards({ roles }: { roles: RoleView[] }) {
   return (
-    <div className="grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
+    <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
       {roles.map((r) => (
-        <section key={r.code} aria-label={r.name} className="flex flex-col gap-2 rounded-xl border border-admin-border p-4">
+        <section key={r.code} aria-label={r.name} className="flex flex-col gap-1.5 rounded-xl border border-admin-border bg-white p-4">
           <div className="flex items-baseline justify-between gap-2"><h2 className="m-0 text-[15px] font-semibold">{r.name}</h2><span className="text-[12px] text-admin-muted">{r.userCount} users</span></div>
-          <p className="m-0 text-[13px] text-admin-ink-2">{r.description}</p>
+          <p className="m-0 text-[13px] leading-[19px] text-admin-muted">{r.description}</p>
           <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
             {r.permissions.length === 0 ? <li className="text-[12px] text-admin-muted">No permissions</li> : r.permissions.map((p) => <li key={p} className="rounded bg-admin-divider px-1.5 py-0.5 text-[11px] font-medium text-admin-ink-2">{p}</li>)}
           </ul>
@@ -204,8 +202,11 @@ function Matrix({ roles, permissions }: { roles: RoleView[]; permissions: { code
   const modules: string[] = [];
   permissions.forEach((p) => { if (!modules.includes(p.module)) modules.push(p.module); });
   return (
-    <div className="flex flex-col gap-3">
-      <p className="m-0 text-[13px] text-admin-muted">Roles and their permissions are defined in code and change with a release.</p>
+    <Card className="min-w-0">
+      <div className="px-4 py-3.5">
+        <b className="text-[15px] font-semibold">Permission matrix</b>
+        <div className="text-[12px] text-admin-muted">Roles and their permissions are defined in code and change with a release.</div>
+      </div>
       <div className="overflow-x-auto" role="region" aria-label="Permission matrix" tabIndex={0}>
         <table className="w-full border-collapse text-[13px]" style={{ minWidth: 800 }}>
           <caption className="sr-only">Permission matrix</caption>
@@ -232,6 +233,6 @@ function Matrix({ roles, permissions }: { roles: RoleView[]; permissions: { code
           </tbody>
         </table>
       </div>
-    </div>
+    </Card>
   );
 }

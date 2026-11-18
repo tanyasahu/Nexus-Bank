@@ -2,8 +2,8 @@
 
 import { adminApi } from "@/lib/admin-api";
 import type { AdminJournalDetail } from "@/lib/admin-types";
-import { Async, DataTable, Drawer, Dl, PaymentChip, StatusChip, linkCls, useAsync } from "./ui";
-import { formatIst, formatMoney } from "./format";
+import { Async, DataTable, Drawer, DlGrid, PaymentChip, StatusChip, linkCls, useAsync } from "./ui";
+import { formatClock, formatIst, formatMoney } from "./format";
 import { useAdmin } from "./provider";
 
 export const KIND_LABEL: Record<string, string> = { TRANSFER: "Transfer", UPI: "UPI", BILL: "Bill", CARD_BILL: "Card bill" };
@@ -38,12 +38,12 @@ export function PaymentDrawer({ id, onClose }: { id: string; onClose: () => void
     <Drawer title={p?.reference ?? "Payment"} kicker={p ? `${p.mode} · ${KIND_LABEL[p.kind] ?? p.kind}` : "Payment"} onClose={onClose}>
       <Async state={state} inline>
         {(d) => (
-          <div className="flex flex-col gap-5">
-            <div className="flex items-center justify-between gap-3 rounded-xl bg-admin-canvas p-4">
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-3 rounded-[10px] bg-admin-canvas p-4">
               <span className="text-[26px] font-semibold">{formatMoney(d.amountPaise)}</span>
-              <PaymentChip status={d.status} />
+              <PaymentChip large status={d.status} />
             </div>
-            <Dl
+            <DlGrid
               rows={[
                 ["Customer", d.customer.name + (d.customer.customerNumber ? ` · ${d.customer.customerNumber}` : "")],
                 ["Payee", d.payeeName],
@@ -58,13 +58,16 @@ export function PaymentDrawer({ id, onClose }: { id: string; onClose: () => void
             />
             {d.journal ? <Postings j={d.journal} /> : null}
             <section aria-label="Audit history" className="flex flex-col gap-2">
-              <h3 className="m-0 text-[14px] font-semibold">Audit history</h3>
+              <h3 className="m-0 mt-1 text-[14px] font-semibold">Audit history</h3>
               {d.audit.length === 0 ? <p className="m-0 text-[13px] text-admin-muted">No audit entries.</p> : (
-                <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[13px]">
+                <ol className="m-0 list-none p-0 text-[13px]">
                   {d.audit.map((a) => (
-                    <li key={a.id} className="flex gap-3"><time className="w-[140px] shrink-0 text-admin-muted">{formatIst(a.createdAt, true)}</time><span><b className="font-semibold">{a.actionLabel}</b> · {a.actorName}</span></li>
+                    <li key={a.id} className="flex gap-3 border-b border-admin-divider py-2">
+                      <time className="w-[70px] shrink-0 text-admin-muted" dateTime={a.createdAt} title={formatIst(a.createdAt, true)}>{formatClock(a.createdAt, true)}</time>
+                      <span><b className="font-semibold">{a.actionLabel}</b><br /><span className="text-admin-muted">{a.actorName}</span></span>
+                    </li>
                   ))}
-                </ul>
+                </ol>
               )}
             </section>
           </div>
@@ -82,12 +85,12 @@ export function LedgerDrawer({ id, onClose, onOpenPayment }: { id: string; onClo
     <Drawer title={j?.reference ?? "Ledger entry"} kicker={j ? j.type.replace(/_/g, " ") : "Ledger entry"} onClose={onClose}>
       <Async state={state} inline>
         {(d) => (
-          <div className="flex flex-col gap-5">
-            <div className="flex items-center justify-between gap-3 rounded-xl bg-admin-canvas p-4">
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-3 rounded-[10px] bg-admin-canvas p-4">
               <span className="text-[26px] font-semibold">{formatMoney(d.amountPaise)}</span>
-              {d.balanced ? <StatusChip tone="ok">Balanced</StatusChip> : <StatusChip tone="fail">Unbalanced</StatusChip>}
+              {d.balanced ? <StatusChip large tone="ok">Balanced</StatusChip> : <StatusChip large tone="fail">Unbalanced</StatusChip>}
             </div>
-            <Dl
+            <DlGrid
               rows={[
                 ["Description", d.description],
                 ["Value date", d.valueDate],

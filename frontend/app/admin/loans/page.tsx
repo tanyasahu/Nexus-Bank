@@ -24,14 +24,12 @@ export default function LoansPage() {
   return (
     <>
       <PageHeader title="Loan operations" />
-      <Card className="min-w-0">
-        <AdminTabs label="Loan sections" tabs={tabs} value={active} onChange={setTab} />
-        <div role="tabpanel" aria-labelledby={`tab-${active}`}>
-          {active === "applications" && <ApplicationsPanel type="LOAN" />}
-          {active === "loans" && <LoanBook />}
-          {active === "overdue" && <Overdue />}
-        </div>
-      </Card>
+      <AdminTabs label="Loan sections" tabs={tabs} value={active} onChange={setTab} />
+      <div role="tabpanel" aria-labelledby={`tab-${active}`} className="flex min-w-0 flex-col gap-4">
+        {active === "applications" && <ApplicationsPanel type="LOAN" />}
+        {active === "loans" && <LoanBook />}
+        {active === "overdue" && <Overdue />}
+      </div>
     </>
   );
 }
@@ -50,17 +48,17 @@ function LoanBook() {
   const d = state.data;
   const reset = (fn: () => void) => { fn(); setPage(1); };
   return (
-    <div className="flex flex-col gap-4">
+    <>
       {d ? (
-        <div className="grid gap-3 px-5 pt-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
+        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
           <KpiTile label="Active loans" value={d.counts.active} />
           <KpiTile label="Outstanding" value={formatMoney(d.outstandingPrincipalPaise)} />
           <KpiTile label="Overdue" value={d.counts.overdue} sub={d.counts.overdue > 0 ? "Needs follow-up" : undefined} subTone="danger" />
           <KpiTile label="Closed" value={d.counts.closed} />
         </div>
       ) : null}
-      <div>
-        <FilterBar>
+      <Card className="min-w-0">
+        <FilterBar tight>
           <SearchBox label="Search loans" placeholder="Loan number, customer name or number" value={q} onChange={(v) => reset(() => setQ(v))} />
           <Sel label="Status" value={status} onChange={(v) => reset(() => setStatus(v))} options={[["", "Status: any"], ["ACTIVE", "Active"], ["CLOSED", "Closed"]]} />
           <Sel label="Product" value={product} onChange={(v) => reset(() => setProduct(v))} options={[["", "Product: any"], ["PL", "Personal loan"], ["HL", "Home loan"], ["VL", "Vehicle loan"], ["ED", "Education loan"]]} />
@@ -88,8 +86,8 @@ function LoanBook() {
             {d ? <Pagination page={page} pageSize={pageSize} total={d.total} onPage={setPage} onPageSize={(s) => { setPageSize(s); setPage(1); }} /> : null}
           </>
         )}
-      </div>
-    </div>
+      </Card>
+    </>
   );
 }
 
@@ -118,21 +116,21 @@ function Overdue() {
   const state = useAsync(() => adminApi.loans({ overdue: true, status: "ACTIVE", sort: "dpd_desc", page, pageSize }), [page]);
   const d = state.data;
   return (
-    <div className="flex flex-col gap-4 p-5">
+    <>
       <Async state={aging} inline>
         {(a) => (
-          <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
+          <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
             {a.buckets.map((b, i) => (
-              <div key={b.key} className="flex flex-col gap-1 rounded-xl border border-admin-border bg-white px-4 py-3.5" style={{ borderTop: `4px solid ${AGING_COLORS[i]}` }}>
+              <div key={b.key} className="flex flex-col gap-1 rounded-xl border border-admin-border bg-white p-3.5" style={{ borderTop: `4px solid ${AGING_COLORS[i]}` }}>
                 <span className="text-[12px] text-admin-muted">{b.label}</span>
                 <span className="text-[22px] font-semibold">{formatMoney(b.overduePaise)}</span>
-                <span className="text-[12px] font-semibold text-admin-muted">{b.loans} loans</span>
+                <span className="text-[12px] text-admin-muted">{b.loans} loans</span>
               </div>
             ))}
           </div>
         )}
       </Async>
-      <section aria-label="Overdue instalments" className="rounded-xl border border-admin-border">
+      <Card aria-label="Overdue instalments" className="min-w-0">
         <h2 className="m-0 px-4 py-3.5 text-[15px] font-semibold">Overdue instalments</h2>
         {state.error ? <ErrorState error={state.error} onRetry={state.reload} /> : (
           <>
@@ -146,7 +144,7 @@ function Overdue() {
               columns={[
                 { key: "l", header: "Loan", render: (r) => <Link href={`/admin/loans/${r.id}`} className={linkCls}>{r.loanNumber}</Link> },
                 { key: "b", header: "Borrower", render: (r) => <CustomerCell c={r.customer} /> },
-                { key: "d", header: "Days past due", render: (r) => <b className="font-semibold" style={{ color: r.daysPastDue >= 31 ? "#A52422" : undefined }}>{r.daysPastDue}</b> },
+                { key: "d", header: "Days past due", render: (r) => <b className="font-bold" style={{ color: r.daysPastDue >= 31 ? "#A52422" : undefined }}>{r.daysPastDue}</b> },
                 { key: "f", header: "Last failure reason", render: (r) => <LastFailure id={r.id} /> },
                 { key: "a", header: "Overdue amount", align: "right", render: (r) => <b className="font-semibold">{formatMoney(r.overdueAmountPaise)}</b> },
                 { key: "cs", header: "Customer status", render: (r) => <CustomerStatusCell id={r.customer.id} /> },
@@ -155,7 +153,7 @@ function Overdue() {
             {d ? <Pagination page={page} pageSize={pageSize} total={d.total} onPage={setPage} /> : null}
           </>
         )}
-      </section>
-    </div>
+      </Card>
+    </>
   );
 }

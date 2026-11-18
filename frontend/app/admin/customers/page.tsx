@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { adminApi } from "@/lib/admin-api";
-import { Card, CustomerStatusChip, DataTable, ErrorState, FilterBar, KycChip, NoAccess, PageHeader, Pagination, RequirePerms, SearchBox, Sel, useAsync, useDebounced } from "@/components/admin/ui";
+import { Card, CustomerStatusText, DataTable, ErrorState, FilterBar, KycChip, NoAccess, PageHeader, Pagination, RequirePerms, SearchBox, Sel, useAsync, useDebounced } from "@/components/admin/ui";
 import { ApiError } from "@/lib/api";
 import { TIER_LABEL, formatMoney, formatRelative } from "@/components/admin/format";
 import type { AdminCustomerListItem } from "@/lib/admin-types";
@@ -58,11 +58,11 @@ function CustomerList() {
               empty="No customers match these filters."
               columns={[
                 { key: "name", header: "Customer", render: (r) => (<><Link href={`/admin/customers/${r.id}`} className="font-semibold text-admin-ink no-underline hover:text-admin-blue hover:underline">{r.name}</Link><div className="text-[11px] text-admin-muted">{r.mobileMasked}</div></>) },
-                { key: "num", header: "Customer ID", render: (r) => r.customerNumber ?? "—" },
+                { key: "num", header: "Customer ID", render: (r) => <span className="text-admin-ink-2">{r.customerNumber ?? "—"}</span> },
                 { key: "tier", header: "Segment", render: (r) => (r.tier ? TIER_LABEL[r.tier] : "—") },
                 { key: "val", header: "Relationship value", align: "right", render: (r) => <span className="font-semibold">{formatMoney(r.relationshipValuePaise)}</span> },
                 { key: "kyc", header: "KYC", render: (r) => <KycChip status={r.kycStatus} /> },
-                { key: "status", header: "Status", render: (r) => <CustomerStatusChip status={r.status} /> },
+                { key: "status", header: "Status", render: (r) => <CustomerStatusText status={r.status} /> },
                 { key: "last", header: "Last activity", render: (r) => <span className="text-admin-ink-2">{formatRelative(r.lastLoginAt)}</span> },
               ]}
             />

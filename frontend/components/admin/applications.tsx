@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { adminApi } from "@/lib/admin-api";
 import type { AdminApplication } from "@/lib/admin-types";
-import { DataTable, ErrorState, FilterBar, KpiTile, Pagination, SearchBox, Sel, StatusChip, linkCls, useAsync, useDebounced, type Tone } from "./ui";
+import { Card, DataTable, ErrorState, FilterBar, KpiTile, Pagination, SearchBox, Sel, StatusChip, linkCls, useAsync, useDebounced, type Tone } from "./ui";
 import { formatIst, formatMoney } from "./format";
 
 export const APP_STATUS: Record<string, { label: string; tone: Tone }> = {
@@ -19,9 +19,9 @@ export const REC: Record<string, { label: string; tone: Tone }> = {
   REFER: { label: "Refer", tone: "warn" },
   DECLINE: { label: "Decline", tone: "fail" },
 };
-export const AppStatusChip = ({ status }: { status: string }) => {
+export const AppStatusChip = ({ status, large }: { status: string; large?: boolean }) => {
   const s = APP_STATUS[status] ?? { label: status, tone: "neutral" as Tone };
-  return <StatusChip tone={s.tone}>{s.label}</StatusChip>;
+  return <StatusChip tone={s.tone} large={large}>{s.label}</StatusChip>;
 };
 export const RecChip = ({ rec }: { rec: string }) => {
   const s = REC[rec] ?? { label: rec, tone: "neutral" as Tone };
@@ -58,17 +58,17 @@ export function ApplicationsPanel({ type }: { type: "LOAN" | "CREDIT_CARD" }) {
     </button>
   );
   return (
-    <div className="flex flex-col gap-4">
+    <>
       {d ? (
-        <div className="grid gap-3 px-5 pt-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
+        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
           <KpiTile label="Submitted" value={d.counts.submitted} />
           <KpiTile label="Under review" value={d.counts.underReview} />
           <KpiTile label="Approved today" value={d.counts.approvedToday} />
           <KpiTile label="Declined today" value={d.counts.declinedToday} />
         </div>
       ) : null}
-      <div>
-        <FilterBar>
+      <Card className="min-w-0">
+        <FilterBar tight>
           {chip("open", "Open")}
           {chip("all", "All")}
           <SearchBox label="Search applications" placeholder="Reference or customer" value={q} onChange={(v) => reset(() => setQ(v))} />
@@ -99,7 +99,7 @@ export function ApplicationsPanel({ type }: { type: "LOAN" | "CREDIT_CARD" }) {
             {d ? <Pagination page={page} pageSize={pageSize} total={d.total} onPage={setPage} onPageSize={(s) => { setPageSize(s); setPage(1); }} /> : null}
           </>
         )}
-      </div>
-    </div>
+      </Card>
+    </>
   );
 }
