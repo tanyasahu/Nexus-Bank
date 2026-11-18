@@ -9,6 +9,8 @@ import { SandboxClock } from '../../banking/sandbox/sandbox-clock.service';
 import { CustomerStatusService } from '../../customer-identity/customer-status/customer-status.service';
 import { AuditService } from '../../customer-identity/audit/audit.service';
 import { AdminContext, adminAudit, permissionDenied } from '../../customer-identity/admin-rbac/admin-identity';
+import { parsePaging, parseString } from '../../admin-console/common/admin-query';
+import { customerIdsMatching } from '../../admin-console/common/refs';
 import { lockCustomer } from '../product-actions/product-actions.service';
 import { APPLICATION_APPROVERS, ApplicationApprover } from './application-approvers';
 import { productName, toSummary } from './application-view';
@@ -23,8 +25,10 @@ export interface ListQuery {
   type?: string;
   status?: string;
   recommendation?: string;
-  page?: number;
-  pageSize?: number;
+  q?: string;
+  customerId?: string;
+  page?: number | string;
+  pageSize?: number | string;
 }
 
 const STATUSES: ApplicationStatus[] = ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'DECLINED', 'DISBURSED'];
@@ -94,13 +98,19 @@ export class ApplicationAdminService {
     const statuses = (q.status ? q.status.split(',') : ['SUBMITTED', 'UNDER_REVIEW']).filter((s): s is ApplicationStatus =>
       STATUSES.includes(s as ApplicationStatus),
     );
+    // TD §5.9: q is the reference or the customer's name/number; customerId narrows to one customer.
+    const text = parseString(q.q, 'q');
+    const customerId = parseString(q.customerId, 'customerId');
+    if (customerId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(customerId)) throw new BadRequestException('customerId must be a customer id.');
+    const matching = text ? await customerIdsMatching(this.prisma, text) : [];
     const where: Prisma.ApplicationWhereInput = {
       type: { in: types },
+      ...(customerId ? { customerId } : {}),
+      ...(text ? { OR: [{ reference: { contains: text, mode: 'insensitive' } }, { customerId: { in: matching } }] } : {}),
       status: { in: statuses },
       ...(q.recommendation && RECS.includes(q.recommendation as Recommendation) ? { recommendation: q.recommendation as Recommendation } : {}),
     };
-    const pageSize = Math.min(100, Math.max(1, Number(q.pageSize) || 20));
-    const page = Math.max(1, Number(q.page) || 1);
+    const { page, pageSize } = parsePaging(q, 20);
     const todayStart = istStartOfDay(this.clock.now());
     const scoped = { type: { in: allowed } };
     const [rows, total, submitted, underReview, approvedToday, declinedToday] = await Promise.all([
@@ -111,7 +121,7 @@ export class ApplicationAdminService {
       this.prisma.application.count({ where: { ...scoped, status: { in: ['APPROVED', 'DISBURSED'] }, decidedAt: { gte: todayStart } } }),
       this.prisma.application.count({ where: { ...scoped, status: 'DECLINED', decidedAt: { gte: todayStart } } }),
     ]);
-    return { items: await Promise.all(rows.map((r) => this.view(r))), total, counts: { submitted, underReview, approvedToday, declinedToday } };
+    return { items: await Promise.all(rows.map((r) => this.view(r))), total, page, pageSize, counts: { submitted, underReview, approvedToday, declinedToday } };
   }
 
   private async scopedFind(admin: AdminContext, id: string) {
