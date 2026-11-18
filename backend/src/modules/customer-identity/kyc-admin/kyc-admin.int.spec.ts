@@ -72,15 +72,19 @@ describe('GET /admin/kyc/queue', () => {
     const a = await kyc('PENDING_REVIEW', { autoChecks: AUTO_FAIL });
     const b = await kyc('ADDITIONAL_INFO_REQUESTED', { note: 'Upload address proof' });
     const decided = await kyc('APPROVED');
-    const r = await queue('?pageSize=100');
+    // Look each record up by its unique tag: the shared dev DB holds more open
+    // submissions than one page (max 100), so "find it on page 1" is not stable.
+    const r = await queue(`?pageSize=100&q=${a.tag}`);
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ page: 1, pageSize: 100 });
     expect(typeof r.body.total).toBe('number');
     expect(Object.keys(r.body.counts).sort()).toEqual(['additionalInfo', 'approvedToday', 'pendingReview', 'rejectedToday']);
+    const rb = await queue(`?pageSize=100&q=${b.tag}`);
+    const rd = await queue(`?pageSize=100&q=${decided.tag}`);
     const ids = r.body.items.map((i: { submissionId: string }) => i.submissionId);
     expect(ids).toContain(a.submissionId);
-    expect(ids).toContain(b.submissionId);
-    expect(ids).not.toContain(decided.submissionId);
+    expect(rb.body.items.map((i: { submissionId: string }) => i.submissionId)).toContain(b.submissionId);
+    expect(rd.body.items.map((i: { submissionId: string }) => i.submissionId)).not.toContain(decided.submissionId);
     const item = r.body.items.find((i: { submissionId: string }) => i.submissionId === a.submissionId);
     expect(item).toEqual({
       submissionId: a.submissionId,
@@ -92,7 +96,7 @@ describe('GET /admin/kyc/queue', () => {
       reasonInQueue: 'Face match 62% (below 80%)',
       reviewedBy: null,
     });
-    const waiting = r.body.items.find((i: { submissionId: string }) => i.submissionId === b.submissionId);
+    const waiting = rb.body.items.find((i: { submissionId: string }) => i.submissionId === b.submissionId);
     expect(waiting).toMatchObject({ status: 'ADDITIONAL_INFO_REQUESTED', reasonInQueue: 'Waiting for customer: Upload address proof', reviewedBy: { id: NEHA, name: 'Neha Kulkarni' } });
   });
 
