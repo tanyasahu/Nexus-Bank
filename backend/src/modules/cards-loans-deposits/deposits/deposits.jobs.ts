@@ -11,7 +11,7 @@ import {
   SCHEDULED_JOBS,
   ScheduledJob,
 } from '../../banking/common/registries';
-import { BankingRuleError } from '../../banking/common/rule-error';
+import { ACCOUNT_RESTRICTED, BankingRuleError, isFreezeError } from '../../banking/common/rule-error';
 import { LedgerService } from '../../banking/ledger/ledger.service';
 import { NotificationsService } from '../../banking/notifications/notifications.service';
 import { SandboxClock } from '../../banking/sandbox/sandbox-clock.service';
@@ -149,7 +149,7 @@ export class DepositsJobs implements OnModuleInit, ComingUpProvider {
           customerId: d.customerId,
           actorType: ActorType.SYSTEM,
           action: 'RD_INSTALMENT_FAILED',
-          metadata: { depositId, instalmentId, seq: inst.seq, amountPaise: Number(inst.amountPaise), failureCode: e.code },
+          metadata: { depositId, instalmentId, seq: inst.seq, amountPaise: Number(inst.amountPaise), failureCode: isFreezeError(e) ? ACCOUNT_RESTRICTED : e.code },
         });
       }
       return false;
@@ -181,11 +181,26 @@ export class DepositsJobs implements OnModuleInit, ComingUpProvider {
 
   /** Accrues through min(today − 1, maturity − 1), one transaction per quarter segment. */
   async accrueDeposit(id: string, today: Day) {
+    try {
+      await this.accrueDepositTx(id, today);
+    } catch (e) {
+      if (!this.skipIfFrozen(e, 'Interest', id)) throw e;
+    }
+  }
+
+  private async accrueDepositTx(id: string, today: Day) {
     for (let guard = 0; guard < 100; guard++) {
       const step = await this.prisma.$transaction((tx) => this.accrueSegment(tx, id, today - 1), { timeout: 30_000 });
       if (step.posted) await this.afterInterest(step.posted);
       if (step.done) return;
     }
+  }
+
+  /** TD §6.4: a total-frozen owner can't receive interest; skip quietly, nothing was written, the next run retries. */
+  private skipIfFrozen(e: unknown, what: string, id: string): boolean {
+    if (!isFreezeError(e)) return false;
+    this.logger.warn(`${what} for deposit ${id} skipped: customer is frozen`);
+    return true;
   }
 
   /**
@@ -284,6 +299,14 @@ export class DepositsJobs implements OnModuleInit, ComingUpProvider {
   }
 
   async matureOne(id: string, today: Day) {
+    try {
+      await this.matureOneTx(id, today);
+    } catch (e) {
+      if (!this.skipIfFrozen(e, 'Maturity', id)) throw e;
+    }
+  }
+
+  private async matureOneTx(id: string, today: Day) {
     const posted: NonNullable<Awaited<ReturnType<DepositsJobs['accrueSegment']>>['posted']>[] = [];
     const matured = await this.prisma.$transaction(
       async (tx) => {

@@ -38,7 +38,7 @@ function build() {
   const audit = { write: jest.fn() };
   const clock = { now: () => new Date('2026-11-05T04:00:00Z') };
   const svc = new SchedulesService(
-    prisma as never, {} as never, {} as never, payments as never, otp as never, notifications as never, clock as never, audit as never,
+    prisma as never, {} as never, {} as never, payments as never, otp as never, notifications as never, clock as never, audit as never, { assertCanDebit: jest.fn(async () => undefined) } as never,
   );
   return { svc, prisma, otp, payments, notifications, audit, get current() { return current; }, set(s: ReturnType<typeof schedule>) { current = s; } };
 }

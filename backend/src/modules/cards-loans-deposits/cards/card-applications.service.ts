@@ -4,6 +4,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../customer-identity/audit/audit.service';
 import { BankingBootstrapService, SYSTEM } from '../../banking/bootstrap/banking-bootstrap.service';
 import { istDate, newCreditCardAccountNumber } from '../../banking/common/money';
+import { CustomerStatusService } from '../../customer-identity/customer-status/customer-status.service';
 import { BankingRuleError } from '../../banking/common/rule-error';
 import { LedgerService } from '../../banking/ledger/ledger.service';
 import { NotificationsService } from '../../banking/notifications/notifications.service';
@@ -54,6 +55,7 @@ export class CardApplicationsService implements ApplicationApprover, OnModuleIni
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
     private readonly apps: ApplicationsService,
+    private readonly customerStatus: CustomerStatusService,
     @Inject(APPLICATION_APPROVERS) private readonly approvers: Registry<ApplicationApprover>,
   ) {}
 
@@ -99,6 +101,7 @@ export class CardApplicationsService implements ApplicationApprover, OnModuleIni
     const app = await this.prisma.$transaction(
       async (tx) => {
         await lockCustomer(tx, customerId);
+        await this.customerStatus.assertActive(customerId, tx);
         await this.assertNoActiveCredit(tx, customerId);
         const open = await tx.application.count({ where: { customerId, productCode: 'CC_SIGNATURE', status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } } });
         if (open) throw new BankingRuleError('APPLICATION_OPEN', 'You already have a credit card application in progress.');

@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { ActorType } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -47,6 +47,11 @@ export class AuthService {
 
     if (!customer || customer.passwordHash !== this.hash(password)) {
       throw new UnauthorizedException('Invalid credentials.');
+    }
+
+    // After the password check, so a wrong password never reveals the status (TD §6.4).
+    if (customer.status === 'CLOSED') {
+      throw new ForbiddenException({ statusCode: 403, error: 'Forbidden', code: 'ACCOUNT_CLOSED', message: 'This account is closed.' });
     }
 
     const session = await this.keycloak.issueSession(customer.authIdentityId);

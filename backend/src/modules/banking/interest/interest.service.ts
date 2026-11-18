@@ -5,6 +5,7 @@ import { AuditService } from '../../customer-identity/audit/audit.service';
 import { BankingBootstrapService, SYSTEM } from '../bootstrap/banking-bootstrap.service';
 import { bankAccountTypeFilter } from '../common/account-types';
 import { accrueMilliPaise, quarterEndOnOrAfter } from '../common/banking-rules';
+import { isFreezeError } from '../common/rule-error';
 import { LedgerService } from '../ledger/ledger.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SandboxClock } from '../sandbox/sandbox-clock.service';
@@ -28,17 +29,21 @@ export class InterestService {
     private readonly audit: AuditService,
   ) {}
 
-  async run() {
+  /** `accountId` limits the run to one account (tests and targeted catch-up); omitted = every account. */
+  async run(opts: { accountId?: string } = {}) {
     const today = utcDay(this.clock.now());
     const accounts = await this.prisma.account.findMany({
       // Bank accounts only (TD §9.2 item 11): card/deposit ledger accounts have rate 0 anyway.
-      where: { type: bankAccountTypeFilter(), status: 'ACTIVE', interestRateBps: { gt: 0 } },
+      where: { type: bankAccountTypeFilter(), status: 'ACTIVE', interestRateBps: { gt: 0 }, ...(opts.accountId ? { id: opts.accountId } : {}) },
     });
     for (const a of accounts) {
-      let day = utcDay(a.lastAccruedOn ?? a.openedAt);
+      const startDay = utcDay(a.lastAccruedOn ?? a.openedAt);
+      let day = startDay;
+      let skipped = false;
       let accrued = a.accruedMilliPaise;
       let balance = a.balancePaise;
       while (day < today) {
+        const snapshot = { day, accrued }; // restart point if a freeze stops this quarter (TD §6.4)
         // Accrue up to (and including) the next quarter end, then credit.
         const quarterEnd = quarterEndOnOrAfter(day);
         const until = quarterEnd < today ? new Date(quarterEnd.getTime() + DAY) : today;
@@ -49,7 +54,9 @@ export class InterestService {
           const credit = accrued / 1000n;
           accrued -= credit * 1000n;
           if (credit > 0n) {
-            const entry = await this.ledger.post({
+            let entry;
+            try {
+              entry = await this.ledger.post({
               type: JournalType.INTEREST,
               description: 'Savings interest',
               valueDate: quarterEnd,
@@ -58,6 +65,15 @@ export class InterestService {
                 { accountId: a.id, amountPaise: credit, narration: `Interest credit · ${(a.interestRateBps / 100).toFixed(2)}% p.a.` },
               ],
             });
+            } catch (e) {
+              // TOTAL_FROZEN owner: skip, keep what was already credited, retry this quarter on the next run.
+              if (!isFreezeError(e)) throw e;
+              if (snapshot.day.getTime() !== startDay.getTime()) {
+                await this.prisma.account.update({ where: { id: a.id }, data: { accruedMilliPaise: snapshot.accrued, lastAccruedOn: snapshot.day } });
+              }
+              skipped = true;
+              break;
+            }
             balance += credit;
             await this.audit.write({
               customerId: a.customerId,
@@ -77,7 +93,7 @@ export class InterestService {
           }
         }
       }
-      await this.prisma.account.update({ where: { id: a.id }, data: { accruedMilliPaise: accrued, lastAccruedOn: today } });
+      if (!skipped) await this.prisma.account.update({ where: { id: a.id }, data: { accruedMilliPaise: accrued, lastAccruedOn: today } });
     }
   }
 }

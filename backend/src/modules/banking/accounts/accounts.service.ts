@@ -13,6 +13,7 @@ import {
   rupeesToPaise,
   toNum,
 } from '../common/money';
+import { CustomerStatusService } from '../../customer-identity/customer-status/customer-status.service';
 import { BankingRuleError } from '../common/rule-error';
 import { LedgerService } from '../ledger/ledger.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -59,6 +60,7 @@ export class AccountsService {
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
     private readonly events: EventEmitter2,
+    private readonly customerStatus: CustomerStatusService,
   ) {}
 
   /**
@@ -199,6 +201,7 @@ export class AccountsService {
     if (!isBankAccountType(type)) {
       throw new BankingRuleError('ACCOUNT_TYPE_NOT_AVAILABLE', 'This account type can’t be opened online.');
     }
+    await this.customerStatus.assertActive(customerId);
     await this.ensureInitialAccount(customerId);
     // Count + create under the same per-customer advisory lock as openInitial,
     // so concurrent requests can't both pass the 5-account check. Only ACTIVE

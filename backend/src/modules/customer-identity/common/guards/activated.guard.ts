@@ -27,8 +27,13 @@ export class ActivatedGuard implements CanActivate {
 
     const customer = await this.prisma.customer.findUnique({
       where: { id: customerId },
-      select: { activated: true },
+      select: { activated: true, status: true },
     });
+
+    // ADR-0029: a closed customer is refused everywhere with one plain code (TD §6.4).
+    if (customer?.status === 'CLOSED') {
+      throw new ForbiddenException({ statusCode: 403, error: 'Forbidden', code: 'ACCOUNT_CLOSED', message: 'This account is closed.' });
+    }
 
     if (!customer || !customer.activated) {
       throw new ForbiddenException('Account is not activated; banking features are unavailable.');

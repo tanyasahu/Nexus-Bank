@@ -56,7 +56,6 @@ export class CustomerStatusService {
   /** Product opening, applications: only a fully active customer. */
   async assertActive(customerId: string, tx?: Tx): Promise<void> {
     const s = await this.statusOf(customerId, tx);
-    if (s === 'CLOSED') throw new BankingRuleError('ACCOUNT_CLOSED', 'This account is closed.');
     if (s !== 'ACTIVE') throw new BankingRuleError('CUSTOMER_RESTRICTED', RESTRICTED_MESSAGE);
   }
 

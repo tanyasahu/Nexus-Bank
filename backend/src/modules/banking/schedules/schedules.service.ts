@@ -6,7 +6,8 @@ import { AccountsService } from '../accounts/accounts.service';
 import { BeneficiariesService } from '../beneficiaries/beneficiaries.service';
 import { nextRunDate } from '../common/banking-rules';
 import { maskAccount, toNum } from '../common/money';
-import { BankingRuleError } from '../common/rule-error';
+import { CustomerStatusService } from '../../customer-identity/customer-status/customer-status.service';
+import { ACCOUNT_RESTRICTED, BankingRuleError, FREEZE_CODES } from '../common/rule-error';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MAX_ATTEMPTS, OtpService } from '../payments/otp.service';
 import { PaymentsService } from '../payments/payments.service';
@@ -37,6 +38,7 @@ export class SchedulesService {
     private readonly notifications: NotificationsService,
     private readonly clock: SandboxClock,
     private readonly audit: AuditService,
+    private readonly customerStatus: CustomerStatusService,
   ) {}
 
   private async view(s: ScheduledTransfer) {
@@ -79,6 +81,7 @@ export class SchedulesService {
   }
 
   async create(customerId: string, idempotencyKey: string, input: CreateScheduleInput) {
+    await this.customerStatus.assertCanDebit(customerId);
     const existing = await this.prisma.scheduledTransfer.findUnique({
       where: { customerId_idempotencyKey: { customerId, idempotencyKey } },
     });
@@ -120,6 +123,7 @@ export class SchedulesService {
   }
 
   async confirm(customerId: string, id: string, otp: string) {
+    await this.customerStatus.assertCanDebit(customerId);
     const s = await this.ownedSchedule(customerId, id);
     if (s.status !== 'AWAITING_OTP') return this.view(s);
     const check = await this.otp.verify(s.id, otp);
@@ -196,7 +200,8 @@ export class SchedulesService {
       } catch (e) {
         if (!(e instanceof BankingRuleError) && !(e instanceof NotFoundException)) throw e;
         const message = (e.getResponse() as { message: string }).message;
-        const code = e instanceof BankingRuleError ? e.code : 'PAYEE_NOT_FOUND';
+        const rawCode = e instanceof BankingRuleError ? e.code : 'PAYEE_NOT_FOUND';
+        const code = (FREEZE_CODES as readonly string[]).includes(rawCode) ? ACCOUNT_RESTRICTED : rawCode;
         // Recorded in history as "didn't go — not taken" (business-requirements §2.3, §2.8).
         await this.payments.recordFailedRun(s, runKey, code, message);
         await this.notifications.notify(

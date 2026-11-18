@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ActorType, LoanInstalment } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { ComingUpItem, ComingUpProvider, COMING_UP_PROVIDERS, Registry, SCHEDULED_JOBS, ScheduledJob } from '../../banking/common/registries';
-import { BankingRuleError } from '../../banking/common/rule-error';
+import { ACCOUNT_RESTRICTED, BankingRuleError, isFreezeError } from '../../banking/common/rule-error';
 import { LedgerService } from '../../banking/ledger/ledger.service';
 import { NotificationsService } from '../../banking/notifications/notifications.service';
 import { SandboxClock } from '../../banking/sandbox/sandbox-clock.service';
@@ -73,6 +73,7 @@ export class LoansJobs implements ScheduledJob, ComingUpProvider, OnModuleInit {
     const [funding, interestIncome] = await this.loans.systemIds();
     let closed = false;
     let failure: BankingRuleError | null = null;
+    let failureCode = '';
     let journalId: string | null = null;
     const loanRow = await this.prisma.loan.findUnique({ where: { id: candidate.loanId } });
     if (!loanRow) return 'SKIPPED';
@@ -139,8 +140,9 @@ export class LoansJobs implements ScheduledJob, ComingUpProvider, OnModuleInit {
       );
       if (!done) return 'SKIPPED';
     } catch (e) {
-      if (!(e instanceof BankingRuleError) || !['INSUFFICIENT_FUNDS', 'ACCOUNT_CLOSED'].includes(e.code)) throw e;
+      if (!(e instanceof BankingRuleError) || !(['INSUFFICIENT_FUNDS', 'ACCOUNT_CLOSED'].includes(e.code) || isFreezeError(e))) throw e;
       failure = e;
+      failureCode = isFreezeError(e) ? ACCOUNT_RESTRICTED : e.code; // TD §2, §6.4
     }
 
     if (failure) {
@@ -167,7 +169,7 @@ export class LoansJobs implements ScheduledJob, ComingUpProvider, OnModuleInit {
             interestPaise: candidate.interestPaise,
             fromAccountId: loanRow.repaymentAccountId,
             status: 'FAILED',
-            failureCode: failure.code,
+            failureCode,
           },
         ],
         skipDuplicates: true,
@@ -176,7 +178,7 @@ export class LoansJobs implements ScheduledJob, ComingUpProvider, OnModuleInit {
         customerId: loanRow.customerId,
         actorType: ActorType.SYSTEM,
         action: 'EMI_FAILED',
-        metadata: { loanId: loanRow.id, instalmentId: candidate.id, seq: candidate.seq, amountPaise: Number(candidate.emiPaise), failureCode: failure.code },
+        metadata: { loanId: loanRow.id, instalmentId: candidate.id, seq: candidate.seq, amountPaise: Number(candidate.emiPaise), failureCode },
       });
       await this.notifications.notify(
         loanRow.customerId,

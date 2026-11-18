@@ -6,6 +6,7 @@ import { Registry } from '../../banking/common/registries';
 import { BankingRuleError } from '../../banking/common/rule-error';
 import { NotificationsService } from '../../banking/notifications/notifications.service';
 import { SandboxClock } from '../../banking/sandbox/sandbox-clock.service';
+import { CustomerStatusService } from '../../customer-identity/customer-status/customer-status.service';
 import { AuditService } from '../../customer-identity/audit/audit.service';
 import { AdminContext, adminAudit, permissionDenied } from '../../customer-identity/admin-rbac/admin-identity';
 import { lockCustomer } from '../product-actions/product-actions.service';
@@ -49,6 +50,7 @@ export class ApplicationAdminService {
     private readonly clock: SandboxClock,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly customerStatus: CustomerStatusService,
     @Inject(APPLICATION_APPROVERS) private readonly approvers: Registry<ApplicationApprover>,
   ) {}
 
@@ -164,6 +166,8 @@ export class ApplicationAdminService {
         if (approver.customerLock) await lockCustomer(tx, found.customerId);
         const cur = await this.lockOpen(tx, id);
         from = cur.status;
+        // TD §5.9: no disbursal or card issue while the customer is restricted; checked under the locks, before posting.
+        await this.customerStatus.assertActive(found.customerId, tx);
         const outcome = await approver.approve(tx, cur, { creditLimitPaise: body.creditLimitPaise, now });
         const app = await tx.application.update({
           where: { id },
