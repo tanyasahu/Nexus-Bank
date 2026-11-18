@@ -1,5 +1,6 @@
 "use client";
 
+import { notificationTitle } from "@/lib/restriction";
 import { useCallback, useEffect, useState } from "react";
 import { banking, type Notification } from "@/lib/banking-api";
 import { ApiError } from "@/lib/api";
@@ -53,7 +54,7 @@ export default function AlertsPage() {
               <div className="min-w-0 flex-1">
                 <p className={cn("text-body text-ink-900", !n.read && "font-semibold")}>
                   {!n.read && <span className="sr-only">Unread: </span>}
-                  {n.title}
+                  {notificationTitle(n.kind, n.title)}
                 </p>
                 <p className="text-small text-ink-700 mt-0.5">{n.body}</p>
                 <p className="text-small text-body-secondary mt-1">{formatDate(n.createdAt, true)}</p>

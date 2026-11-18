@@ -67,6 +67,8 @@ export interface Overview {
     comfortPrompted: boolean;
     age: number | null;
     rm: { name: string; phone: string; initials: string } | null;
+    /** Admin TD §6.4: null when ACTIVE. */
+    restriction?: "DEBIT_FROZEN" | "TOTAL_FROZEN" | null;
   };
   /**
    * Module 03 (TD §9.2 item 8): totalBalance/changeThisMonth are bank accounts

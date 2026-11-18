@@ -9,6 +9,8 @@
  * decide what to do with 401/403.
  */
 
+import { restrictionText } from "./restriction";
+
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
 export class ApiError extends Error {
@@ -92,7 +94,10 @@ export async function request<TResponse>(
   if (!res.ok) {
     const raw = body && typeof body === "object" && "message" in body ? (body as { message: unknown }).message : undefined;
     const message = Array.isArray(raw) ? raw.join(" ") : raw ? String(raw) : `Request failed (${res.status})`;
-    throw new ApiError(res.status, message, body);
+    const code = body && typeof body === "object" ? (body as { code?: unknown }).code : undefined;
+    // Customer-side restriction codes become plain words (Admin TD §6.4); admin screens keep the server text.
+    const plain = path.startsWith("/admin") || typeof code !== "string" ? undefined : restrictionText(code);
+    throw new ApiError(res.status, plain ?? message, body);
   }
 
   if (res.status === 204) return undefined as TResponse;

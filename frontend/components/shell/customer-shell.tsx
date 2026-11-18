@@ -1,5 +1,6 @@
 "use client";
 
+import { BANNER_TEXT, SUPPORT_PHONE } from "@/lib/restriction";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -14,7 +15,7 @@ import { useBanking } from "./banking-context";
  * bottom tab bar), composed as in Dashboard.dc.html.
  */
 
-export const BANK_PHONE = "1800 266 0055";
+export const BANK_PHONE = SUPPORT_PHONE;
 
 type Tile = "navy" | "blue" | "teal" | "indigo" | "violet" | "green" | "coral" | "amber" | "sky" | "gold";
 
@@ -418,7 +419,18 @@ export function CustomerShell({ children }: { children: React.ReactNode }) {
           </nav>
         </aside>
 
-        <main className={cn("min-w-0 flex-1 px-4 pt-4 md:px-8 md:pt-7 lg:pb-14", comfort ? "pb-32" : "pb-28")}>{children}</main>
+        <main className={cn("min-w-0 flex-1 px-4 pt-4 md:px-8 md:pt-7 lg:pb-14", comfort ? "pb-32" : "pb-28")}>
+          {c.restriction && (
+            <div
+              role="status"
+              data-testid="restriction-banner"
+              className={cn("mb-5 rounded-card border border-warning/40 bg-[#FEF4E2] p-4 font-semibold text-ink-900", comfort ? "text-[1.25rem] leading-snug" : "text-body")}
+            >
+              {BANNER_TEXT[c.restriction]}
+            </div>
+          )}
+          {children}
+        </main>
       </div>
 
       {/* Phone / tablet bottom tab bar — fixed to the viewport bottom */}
