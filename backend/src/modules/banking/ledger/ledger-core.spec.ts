@@ -1,5 +1,9 @@
-import { applyLines, AccountState } from './ledger-core';
+import { JournalType } from '@prisma/client';
+import { applyLines as applyLinesCore, AccountState } from './ledger-core';
+import { LedgerLine } from './ledger-core';
 import { BankingRuleError } from '../common/rule-error';
+
+const applyLines = (accounts: Map<string, AccountState>, lines: LedgerLine[], type: JournalType = 'TRANSFER') => applyLinesCore(accounts, lines, type);
 
 const acct = (id: string, balance: bigint, extra: Partial<AccountState> = {}): AccountState => ({
   id,
@@ -9,6 +13,7 @@ const acct = (id: string, balance: bigint, extra: Partial<AccountState> = {}): A
   isSystem: false,
   type: extra.isSystem ? 'SYSTEM' : 'SAVINGS',
   status: 'ACTIVE',
+  restriction: 'NONE',
   ...extra,
 });
 
@@ -182,5 +187,87 @@ describe('applyLines — no card overpayment (CREDIT_CARD balance can never go a
     ]);
     expect(r.newBalances.get('dep')).toBe(50_000n);
     expect(r.newBalances.get('sav2')).toBe(10_000n);
+  });
+});
+
+describe('applyLines: customer status freeze rule (TD §6.3, ADR-0029)', () => {
+  const pair = (a: Partial<AccountState>, b: Partial<AccountState> = {}) =>
+    new Map([
+      ['a', acct('a', 100_000n, a)],
+      ['b', acct('b', 100_000n, b)],
+    ]);
+  const aToB = (n: bigint) => [
+    { accountId: 'a', amountPaise: -n, narration: '' },
+    { accountId: 'b', amountPaise: n, narration: '' },
+  ];
+
+  it('TOTAL_FROZEN rejects a debit on the account', () => {
+    expect(code(() => applyLines(pair({ restriction: 'TOTAL_FROZEN' }), aToB(100n)))).toBe('ACCOUNT_FROZEN');
+  });
+  it('TOTAL_FROZEN rejects a credit-only entry for the frozen account', () => {
+    expect(code(() => applyLines(pair({}, { restriction: 'TOTAL_FROZEN' }), aToB(100n)))).toBe('ACCOUNT_FROZEN');
+  });
+  it('DEBIT_FROZEN rejects a net-negative entry', () => {
+    expect(code(() => applyLines(pair({ restriction: 'DEBIT_FROZEN' }), aToB(100n)))).toBe('DEBIT_FROZEN');
+  });
+  it('DEBIT_FROZEN allows a net-positive (incoming) entry', () => {
+    expect(code(() => applyLines(pair({}, { restriction: 'DEBIT_FROZEN' }), aToB(100n)))).toBe('NO_ERROR');
+  });
+  it('DEBIT_FROZEN allows the loan-disbursal shape (credit P, debit fee F, net positive)', () => {
+    const accounts = new Map([
+      ['a', acct('a', 0n, { restriction: 'DEBIT_FROZEN' })],
+      ['loan', acct('loan', 0n, { isSystem: true })],
+    ]);
+    const lines = [
+      { accountId: 'loan', amountPaise: -1_000n, narration: '' },
+      { accountId: 'a', amountPaise: 1_000n, narration: 'P' },
+      { accountId: 'a', amountPaise: -100n, narration: 'F' },
+      { accountId: 'loan', amountPaise: 100n, narration: '' },
+    ];
+    expect(code(() => applyLines(accounts, lines, 'LOAN_DISBURSAL'))).toBe('NO_ERROR');
+  });
+  it('DEBIT_FROZEN allows a FEE entry', () => {
+    expect(code(() => applyLines(pair({ restriction: 'DEBIT_FROZEN' }), aToB(100n), 'FEE'))).toBe('NO_ERROR');
+  });
+  it('REVERSAL is exempt from both freezes', () => {
+    expect(code(() => applyLines(pair({ restriction: 'TOTAL_FROZEN' }, { restriction: 'DEBIT_FROZEN' }), aToB(100n), 'REVERSAL'))).toBe('NO_ERROR');
+  });
+  it('SYSTEM and DEPOSIT accounts are exempt', () => {
+    const accounts = new Map([
+      ['sys', acct('sys', 100_000n, { isSystem: true, restriction: 'TOTAL_FROZEN' })],
+      ['dep', acct('dep', 100_000n, { type: 'DEPOSIT', restriction: 'TOTAL_FROZEN' })],
+    ]);
+    expect(
+      code(() =>
+        applyLines(accounts, [
+          { accountId: 'sys', amountPaise: -100n, narration: '' },
+          { accountId: 'dep', amountPaise: 100n, narration: '' },
+        ]),
+      ),
+    ).toBe('NO_ERROR');
+  });
+  it('a CREDIT_CARD purchase is blocked by DEBIT_FROZEN', () => {
+    const accounts = new Map([
+      ['cc', acct('cc', 0n, { type: 'CREDIT_CARD', overdraftLimitPaise: 1_000_000n, restriction: 'DEBIT_FROZEN' })],
+      ['settle', acct('settle', 0n, { isSystem: true })],
+    ]);
+    expect(
+      code(() =>
+        applyLines(
+          accounts,
+          [
+            { accountId: 'cc', amountPaise: -500n, narration: '' },
+            { accountId: 'settle', amountPaise: 500n, narration: '' },
+          ],
+          'CARD_PURCHASE',
+        ),
+      ),
+    ).toBe('DEBIT_FROZEN');
+  });
+  it('an entry touching one frozen and one unfrozen customer is rejected', () => {
+    expect(code(() => applyLines(pair({ restriction: 'DEBIT_FROZEN' }, { restriction: 'NONE' }), aToB(100n)))).toBe('DEBIT_FROZEN');
+  });
+  it('checks the frozen state before the funds check', () => {
+    expect(code(() => applyLines(pair({ restriction: 'DEBIT_FROZEN' }), aToB(900_000n)))).toBe('DEBIT_FROZEN');
   });
 });

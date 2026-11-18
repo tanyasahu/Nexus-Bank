@@ -38,7 +38,8 @@ export class LedgerService {
   private async postIn(tx: Tx, input: PostInput) {
     const ids = [...new Set(input.lines.map((l) => l.accountId))].sort();
     await tx.$queryRaw`SELECT id FROM accounts WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
-    const rows = await tx.account.findMany({ where: { id: { in: ids } } });
+    // Owner status is read after the FOR UPDATE above (TD §6.2): a status change locks the same accounts.
+    const rows = await tx.account.findMany({ where: { id: { in: ids } }, include: { customer: { select: { status: true } } } });
 
     const state = new Map<string, AccountState>(
       rows.map((a) => [
@@ -51,10 +52,11 @@ export class LedgerService {
           isSystem: a.type === 'SYSTEM',
           type: a.type,
           status: a.status,
+          restriction: a.customer?.status === 'DEBIT_FROZEN' || a.customer?.status === 'TOTAL_FROZEN' ? a.customer.status : 'NONE',
         },
       ]),
     );
-    const { newBalances, balanceAfter } = applyLines(state, input.lines);
+    const { newBalances, balanceAfter } = applyLines(state, input.lines, input.type);
 
     const now = this.clock.now();
     const valueDate = input.valueDate ?? now;
