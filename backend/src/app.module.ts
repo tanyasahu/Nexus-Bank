@@ -15,6 +15,7 @@ import { BankingModule } from './modules/banking/banking.module';
 import { LoansModule } from './modules/cards-loans-deposits/loans/loans.module';
 import { CardsModule } from './modules/cards-loans-deposits/cards/cards.module';
 import { DepositsModule } from './modules/cards-loans-deposits/deposits/deposits.module';
+import { ProductsModule } from './modules/cards-loans-deposits/products/products.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { DepositsModule } from './modules/cards-loans-deposits/deposits/deposits
     LoansModule, // before Deposits: loans.collectDue registers ahead of RD collection (TD §6)
     CardsModule,
     DepositsModule,
+    ProductsModule,
   ],
 })
 export class AppModule implements NestModule {
