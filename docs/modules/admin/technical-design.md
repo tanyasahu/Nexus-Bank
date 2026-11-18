@@ -51,10 +51,13 @@ files: the customer-status freeze is enforced inside the Module 02 ledger.
 - **Static routes before `:id`** in every controller (for example
   `/admin/loans/aging` before `/admin/loans/:id`). UUID ids use `ParseUUIDPipe`.
   Admin user ids (`adm-…`) are strings.
-- **Where code lives:** `backend/src/modules/admin/` (controllers and read
-  services), `customer-identity/customer-status/` (`CustomerStatusService`,
-  state machine), `customer-identity/admin-rbac/` (constants, bootstrap),
-  `customer-identity/kyc-admin/` (reshaped).
+- **Where code lives:** `backend/src/modules/admin-console/` (controllers and read
+  services: `users/`, `audit/`, and the read APIs), `customer-identity/customer-status/`
+  (`CustomerStatusService`, state machine, `AdminCustomerViewService`; the service is
+  *provided and exported by `BankingModule`* because Modules 02 and 03 call its guards
+  and it needs the Module 02 clock and notifications, so the dependency stays one-way),
+  `customer-identity/admin-rbac/` (constants, bootstrap), `customer-identity/kyc-admin/`
+  (reshaped).
 
 ## 2. Data model (Prisma changes)
 
@@ -618,9 +621,11 @@ GET /admin/audit-log/export.csv?<same filters as the list, no paging>      [audi
 
 ### 6.1 `CustomerStatusService` (`customer-identity/customer-status/`)
 - `customerStatusMachine` (pure): `canTransition(from, to)`, `closeBlockers(facts)`.
-- `change(admin, customerId, toStatus, reason, idempotencyKey)`: the §5.2 call.
+- `change(admin, customerId, toStatus, reason)`: the §5.2 call. The `Idempotency-Key` is
+  handled by the controller (`IdempotencyService.run`, scope `admin:<id>`), which also builds the
+  response with `AdminCustomerViewService.get` (the same builder `GET /admin/customers/:id` should use).
 - Guards for other modules (each throws `BankingRuleError` → 422):
-  - `assertActive(customerId, tx?)`: status must be ACTIVE, else
+  - `assertActive(customerId, tx?)`: status must be ACTIVE, else (including CLOSED)
     `CUSTOMER_RESTRICTED` ("This isn't available while your account has a
     restriction. Please contact NEXUS support.").
   - `assertCanDebit(customerId, tx?)`: status ACTIVE, else `DEBIT_FROZEN` for
@@ -687,8 +692,15 @@ account is frozen. Please contact NEXUS support." Neither reveals a reason.
 1. **`AdminBootstrapService`:** seed users only if missing; never overwrite an
    existing user's `roleCode` or `status`. Roles keep being overwritten from code.
 2. **`KycAdminService` / `KycAdminController`:** reshape to §5.8; `BadRequest` →
-   422 `INVALID_STATE`; DTO lengths 3–500.
-3. **Applications admin service:** `q`, `customerId`, `CUSTOMER_RESTRICTED`.
+   422 `INVALID_STATE`; DTO lengths 3–500. Clarifications made in code: ids are
+   `ParseUUIDPipe` (400); the three decisions keep their existing 201 status; decisions run in one
+   transaction with the audit row (ADR-0037); KYC timestamps are real time, so `ageHours` and
+   `approvedToday`/`rejectedToday` use real now, not the sandbox clock; `submittedAt` of a decided
+   row is the submission's `createdAt` (its `updatedAt` moves at the decision); decided-only queues
+   sort `reviewedAt` newest first with legacy null `reviewedAt` last.
+3. **Applications admin service:** `q`, `customerId`, `CUSTOMER_RESTRICTED`. The list
+   response also carries `page` and `pageSize`; `page`/`pageSize` out of range are 400 (were clamped);
+   an unknown `status` value is still ignored (unchanged).
 4. **`AuditService`:** add read helpers only (`query(filters)`, `distinctActions()`).
    Still no update or delete.
 5. **`AdminRoleGuard` / `PermissionGuard`:** unchanged.
