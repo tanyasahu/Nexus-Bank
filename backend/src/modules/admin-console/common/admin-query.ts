@@ -83,4 +83,3 @@ export const rangeFilter = (r: { gte?: Date; lt?: Date }) => (r.gte || r.lt ? r 
 
 export const maskMobile = (mobile: string) => `XXXXXX${mobile.replace(/\D/g, '').slice(-4)}`;
 
-export const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
