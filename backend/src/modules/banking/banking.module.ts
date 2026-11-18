@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../customer-identity/audit/audit.module';
+import { CustomerStatusService } from '../customer-identity/customer-status/customer-status.service';
 import { AccountsService } from './accounts/accounts.service';
 import { ActivationListener } from './accounts/activation.listener';
 import { OverviewService } from './accounts/overview.service';
@@ -33,6 +34,7 @@ import { SchedulesService } from './schedules/schedules.service';
     BankingBootstrapService,
     LedgerService,
     NotificationsService,
+    CustomerStatusService,
     AccountsService,
     OverviewService,
     StatementsService,
@@ -53,6 +55,7 @@ import { SchedulesService } from './schedules/schedules.service';
     LedgerService,
     OtpService,
     NotificationsService,
+    CustomerStatusService,
     IdempotencyService,
     SandboxClock,
     BankingBootstrapService,
