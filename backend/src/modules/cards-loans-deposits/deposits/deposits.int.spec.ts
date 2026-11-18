@@ -394,6 +394,22 @@ describe('premature withdrawal', () => {
     expect(again.body.code).toBe('INVALID_STATE');
   });
 
+  it('N7: a recovery (negative adjustment) is reflected in the deposit interest figures', async () => {
+    const c = await newCustomer(ctx, 'Dn7');
+    setToday('2026-01-15');
+    const fd = await openDeposit(c, { ...FIXTURE_FD, amountPaise: 5_000_000, tenureMonths: 24 });
+    setToday('2026-11-15');
+    await jobs().accrueDeposit(fd.id, day('2026-11-15')); // Q1-Q3 capitalised at the contracted rate
+    const quote = await call(ctx, c.id, 'GET', `/deposits/${fd.id}/premature-quote`);
+    expect(quote.body.recomputedInterestPaise).toBeLessThan(quote.body.interestAlreadyCreditedPaise); // a recovery
+    const created = await call(ctx, c.id, 'POST', `/deposits/${fd.id}/premature-withdrawal`, {}, { 'idempotency-key': key() });
+    expect((await confirm(c, created.body.actionId, created.body.devOtp)).body.status).toBe('DONE');
+    const closed = await ctx.prisma.deposit.findUniqueOrThrow({ where: { id: fd.id } });
+    expect(Number(closed.interestCreditedPaise + closed.interestPaidOutPaise)).toBe(quote.body.recomputedInterestPaise);
+    const detail = await call(ctx, c.id, 'GET', `/deposits/${fd.id}`);
+    expect(detail.body.interestCreditedPaise).toBe(quote.body.recomputedInterestPaise);
+  });
+
   it('[B5] on maturityDate (job not run) → 422 INVALID_STATE; an action created the day before → FAILED INVALID_STATE', async () => {
     const c = await newCustomer(ctx, 'Dmat');
     setToday('2026-01-15');

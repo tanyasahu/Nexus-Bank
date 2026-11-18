@@ -551,7 +551,8 @@ export class DepositsService implements OnModuleInit {
         closedOn: storedDate(today),
         closingPayoutPaise: q.payoutPaise,
         accruedMilliPaise: 0n,
-        ...(q.adjustmentPaise > 0n ? { interestCreditedPaise: { increment: q.adjustmentPaise } } : {}),
+        // N7: the adjustment (credit or recovery) is reflected in the credited figure, never below 0.
+        interestCreditedPaise: d.interestCreditedPaise + q.adjustmentPaise < 0n ? 0n : d.interestCreditedPaise + q.adjustmentPaise,
       },
     });
     await tx.account.update({ where: { id: d.ledgerAccountId }, data: { status: 'CLOSED' } });
