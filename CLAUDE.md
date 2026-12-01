@@ -79,6 +79,12 @@ module table in `docs/architecture/00-overview.md`,
 `docs/architecture/adr/README.md` (new ADRs), `CHANGELOG.md` (user-visible
 changes), and `docs/ai-assisted-development.md` (process changes).
 
+Sequence diagrams are part of the contract: any change to the payment flow
+(transfer wizard, `banking-api.ts` payment calls, the payment endpoints in
+`banking.controller.ts`, `PaymentsService`/`OtpService`/idempotency/ledger
+posting, statuses, notifications/audit, settlement) updates
+`docs/modules/banking/payment-flow.md` in the same commit.
+
 ## Branching (ADR-0017)
 
 Never commit directly to `main`; it must stay green. Work on
