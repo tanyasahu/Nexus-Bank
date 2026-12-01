@@ -93,3 +93,30 @@ describe('POST /registration (draft autosave)', () => {
     expect(c.firstName).toBe('Victim');
   });
 });
+
+describe('Module 07 sandbox contract (TD §8)', () => {
+  it('GET /auth/config reports sandbox mode (jest forces it)', async () => {
+    const res = await fetch(`${base}/auth/config`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ identityProvider: 'sandbox', smsOtpProvider: 'sandbox' });
+  });
+
+  it('POST /verification/email/confirm without a token is 400 in sandbox mode', async () => {
+    const id = identity();
+    const reg = await post('/registration/submit', submitBody(id, 'Tokenless!Passw0rd', 'Tokenless'));
+    expect(reg.status).toBeLessThan(300);
+    const { customerId } = await reg.json();
+    const cookie = `nexus_session=${customerId}`;
+    const send = await fetch(`${base}/verification/email/send`, { method: 'POST', headers: { cookie } });
+    expect((await send.json()).devToken).toEqual(expect.any(String));
+    const res = await fetch(`${base}/verification/email/confirm`, {
+      method: 'POST',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).message).toBe('Invalid verification token.');
+    const c = await prisma.customer.findUniqueOrThrow({ where: { id: customerId } });
+    expect(c.emailVerified).toBe(false);
+  });
+});

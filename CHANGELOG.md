@@ -5,6 +5,14 @@ User-visible changes, grouped by module. Format based on
 completions are tagged `module-NN` (ADR-0017).
 
 ## [Unreleased]
+### Module 07: Real identity (in progress)
+
+- Added: real sign-in through Keycloak (registration, login, logout, sessions) behind `IDENTITY_PROVIDER=keycloak`; existing demo customers move to Keycloak on their first login.
+- Added: real verification email and password-reset email sent by Keycloak over SMTP; the verify-email screen gains "I've verified my email" and "Resend email".
+- Added: real SMS OTP for mobile verification through Twilio Verify (trial) behind `SMS_OTP_PROVIDER=twilio`, with a daily send cap.
+- Added: admin sign-in with username and password through Keycloak; IAM admins set an initial password for new admins.
+- Security: the `x-customer-id` header no longer identifies a customer.
+- Unchanged: payment, card and product OTPs stay simulated; `sandbox` mode keeps today's behaviour for tests.
 
 ## [module-03] Module 03: Cards, Loans, Deposits (2026-11-18)
 

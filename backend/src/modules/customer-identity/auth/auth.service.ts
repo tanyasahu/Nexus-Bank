@@ -1,9 +1,25 @@
-import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import * as crypto from 'crypto';
-import { ActorType } from '@prisma/client';
+import { ActorType, Customer } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { KeycloakService } from './keycloak.service';
+import { isKeycloakMode } from './identity-config';
+import { KeycloakTokens } from './keycloak.client';
+import { KeycloakService, resetViaEmailLink } from './keycloak.service';
+import { isLegacyCustomer, looksLikeKeycloakId, migrateLegacyIdentity } from './legacy-migration';
+
+/**
+ * Login result. Sandbox: today's body (`accessToken` included). Keycloak mode:
+ * `session` holds the tokens for the controller's cookies and is never sent
+ * in the body (TD §4.2).
+ */
+export interface LoginResult {
+  accessToken?: string;
+  expiresInSeconds: number;
+  customerId: string;
+  activated: boolean;
+  session?: KeycloakTokens;
+}
 
 /**
  * Login is a pure authentication check, independent of activation status
@@ -12,12 +28,15 @@ import { KeycloakService } from './keycloak.service';
  * activated customer gets a valid session and is expected to be redirected
  * to the onboarding/status screen by the frontend.
  *
- * Phase 1 note: real credential verification against Keycloak is out of
- * scope (see KeycloakService) — this service hashes/compares against
- * Customer.passwordHash directly as a simulated stand-in.
+ * Sandbox mode (default): this service hashes/compares against
+ * Customer.passwordHash directly as a simulated stand-in. Keycloak mode
+ * (Module 07 TD §4.2–4.6): the password grant checks credentials, legacy
+ * customers migrate on first login, and reset links are emailed by Keycloak.
  */
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger('AuthService');
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -31,7 +50,7 @@ export class AuthService {
     return crypto.createHash('sha256').update(password).digest('hex');
   }
 
-  async login(customerIdOrMobile: string, password: string) {
+  async login(customerIdOrMobile: string, password: string): Promise<LoginResult> {
     // Customer ID is shown with spaces in the design ("NX 8842 1937").
     const customerNumber = customerIdOrMobile.replace(/\s/g, '').toUpperCase();
     const customer = await this.prisma.customer.findFirst({
@@ -44,6 +63,8 @@ export class AuthService {
         ],
       },
     });
+
+    if (isKeycloakMode()) return this.keycloakLogin(customer, password);
 
     if (!customer || customer.passwordHash !== this.hash(password)) {
       throw new UnauthorizedException('Invalid credentials.');
@@ -71,7 +92,44 @@ export class AuthService {
     };
   }
 
-  async logout(customerId: string) {
+  /** TD §4.2: keycloak-mode login. The body carries no tokens; the controller sets them as cookies. */
+  private async keycloakLogin(found: Customer | null, password: string): Promise<LoginResult> {
+    if (!found) throw new UnauthorizedException('Invalid credentials.');
+    const customer = isLegacyCustomer(found) ? await this.migrateLegacy(found, password) : found;
+
+    const tokens = await this.keycloak.keycloak.signIn(customer.email, password);
+
+    if (customer.status === 'CLOSED') {
+      await this.keycloak.keycloak.signOut(tokens.refresh_token);
+      throw new ForbiddenException({ statusCode: 403, error: 'Forbidden', code: 'ACCOUNT_CLOSED', message: 'This account is closed.' });
+    }
+
+    await this.audit.write({
+      customerId: customer.id,
+      actorType: ActorType.CUSTOMER,
+      actorId: customer.id,
+      action: 'LOGIN_SUCCESS',
+    });
+
+    return { customerId: customer.id, activated: customer.activated, expiresInSeconds: tokens.expires_in, session: tokens };
+  }
+
+  /** TD §4.3: legacy sandbox identity → Keycloak user, on the first keycloak-mode login. */
+  private async migrateLegacy(customer: Customer, password: string): Promise<Customer> {
+    const sub = await migrateLegacyIdentity(this.keycloak.keycloak.client, customer, password);
+    const updated = await this.prisma.customer.update({ where: { id: customer.id }, data: { authIdentityId: sub, passwordHash: null } });
+    await this.audit.write({
+      customerId: customer.id,
+      actorType: ActorType.CUSTOMER,
+      actorId: customer.id,
+      action: 'IDENTITY_MIGRATED_TO_KEYCLOAK',
+      metadata: { previousAuthIdentityId: customer.authIdentityId },
+    });
+    return updated;
+  }
+
+  async logout(customerId: string, refreshToken?: string) {
+    if (isKeycloakMode()) await this.keycloak.keycloak.signOut(refreshToken);
     await this.audit.write({
       customerId,
       actorType: ActorType.CUSTOMER,
@@ -93,6 +151,8 @@ export class AuthService {
       return { message: 'If that email or mobile number is registered, a reset link has been sent.' };
     }
 
+    if (isKeycloakMode()) return this.keycloakForgotPassword(customer);
+
     const { token } = await this.keycloak.requestPasswordReset(emailOrMobile);
 
     await this.audit.write({
@@ -107,7 +167,33 @@ export class AuthService {
     return { message: 'If that email or mobile number is registered, a reset link has been sent.', devToken: token };
   }
 
+  /**
+   * TD §4.5: Keycloak emails the reset link; no devToken. Legacy customers (no
+   * Keycloak user yet, and no password to migrate with) get only the generic
+   * message. A delivery failure is logged, not returned, so the response never
+   * reveals whether the account exists.
+   */
+  private async keycloakForgotPassword(customer: Customer) {
+    const message = 'If that email or mobile number is registered, a reset link has been sent.';
+    if (!looksLikeKeycloakId(customer.authIdentityId)) return { message };
+    try {
+      await this.keycloak.keycloak.sendPasswordResetEmail(customer.authIdentityId);
+    } catch (e) {
+      this.logger.warn(`Password reset email failed: ${e instanceof Error ? e.message : 'unexpected error'}`);
+      return { message };
+    }
+    await this.audit.write({
+      customerId: customer.id,
+      actorType: ActorType.CUSTOMER,
+      actorId: customer.id,
+      action: 'PASSWORD_RESET_REQUESTED',
+    });
+    return { message };
+  }
+
   async resetPassword(token: string, newPassword: string) {
+    if (isKeycloakMode()) throw resetViaEmailLink();
+
     // SIMULATED token validation: Phase 1 has no real token store tied to
     // KeycloakService.requestPasswordReset's output, so any non-empty token
     // of the expected shape is accepted in this stub pass. A real

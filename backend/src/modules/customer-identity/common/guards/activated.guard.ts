@@ -8,10 +8,8 @@ import { PrismaService } from '../../../../prisma/prisma.service';
  * between an activation write and a subsequent guard check
  * (technical-design.md §3).
  *
- * Expects the request to already carry an authenticated customer id, e.g.
- * `req.customerId`, populated by an upstream auth middleware/guard. Phase 1
- * note: real session/JWT wiring against Keycloak is out of scope for this
- * pass — see auth/keycloak.service.ts.
+ * Reads only `req.customerId`, set by SessionMiddleware (sandbox cookie, or a
+ * verified Keycloak token in keycloak mode — ADR-0040).
  */
 @Injectable()
 export class ActivatedGuard implements CanActivate {
@@ -19,7 +17,9 @@ export class ActivatedGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest();
-    const customerId: string | undefined = req.customerId ?? req.headers['x-customer-id'];
+    // Only the session middleware's value: the old x-customer-id header fallback let
+    // any caller act as any customer and is removed in all modes (ADR-0040 §5).
+    const customerId: string | undefined = req.customerId;
 
     if (!customerId) {
       throw new ForbiddenException('No authenticated customer on request.');

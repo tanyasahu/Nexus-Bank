@@ -1,8 +1,10 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ActorType } from '@prisma/client';
 import * as crypto from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { isKeycloakMode } from '../auth/identity-config';
+import { KeycloakTokens } from '../auth/keycloak.client';
 import { KeycloakService } from '../auth/keycloak.service';
 import { SaveDraftDto } from './dto/save-draft.dto';
 import { SubmitRegistrationDto } from './dto/submit-registration.dto';
@@ -21,6 +23,8 @@ import { SubmitRegistrationDto } from './dto/submit-registration.dto';
  */
 @Injectable()
 export class RegistrationService {
+  private readonly logger = new Logger('RegistrationService');
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -100,12 +104,48 @@ export class RegistrationService {
 
     await this.assertUnique(dto.email, dto.mobile, existingDraft?.id);
 
-    const authIdentityId = await this.keycloak.createIdentity(dto.email, dto.mobile, dto.password);
-    const passwordHash = this.hash(dto.password);
+    const keycloakMode = isKeycloakMode();
+    const authIdentityId = await this.keycloak.createIdentity(dto.email, dto.mobile, dto.password, {
+      firstName: dto.firstName,
+      lastName: dto.lastName,
+    });
+    // Keycloak mode: Keycloak holds the password; we store none (TD §4.1).
+    const passwordHash = keycloakMode ? null : this.hash(dto.password);
 
-    const customer = existingDraft
+    const customer = await this.saveSubmitted(dto, existingDraft?.id, authIdentityId, passwordHash).catch(async (e: unknown) => {
+      // Don't leave an orphan Keycloak user behind (best effort).
+      if (keycloakMode) await this.keycloak.keycloak.client.deleteUser(authIdentityId).catch(() => undefined);
+      throw e;
+    });
+
+    await this.audit.write({
+      customerId: customer.id,
+      actorType: ActorType.CUSTOMER,
+      actorId: customer.id,
+      action: 'REGISTRATION_SUBMITTED',
+    });
+
+    return customer;
+  }
+
+  /**
+   * Keycloak mode: tokens for the new customer's session cookies (TD §4.1
+   * step 3). A sign-in failure here is logged and returns null: the customer
+   * is registered and can sign in normally.
+   */
+  async openKeycloakSession(email: string, password: string): Promise<KeycloakTokens | null> {
+    try {
+      return await this.keycloak.keycloak.signIn(email, password);
+    } catch (e) {
+      this.logger.warn(`Post-registration sign-in failed: ${e instanceof Error ? e.message : 'unexpected error'}`);
+      return null;
+    }
+  }
+
+  private async saveSubmitted(dto: SubmitRegistrationDto, draftId: string | undefined, authIdentityId: string, passwordHash: string | null) {
+    return draftId
       ? await this.prisma.customer.update({
-          where: { id: existingDraft.id },
+          where: { id: draftId },
           data: {
             firstName: dto.firstName,
             lastName: dto.lastName,
@@ -125,14 +165,5 @@ export class RegistrationService {
             registrationStep: null,
           },
         });
-
-    await this.audit.write({
-      customerId: customer.id,
-      actorType: ActorType.CUSTOMER,
-      actorId: customer.id,
-      action: 'REGISTRATION_SUBMITTED',
-    });
-
-    return customer;
   }
 }

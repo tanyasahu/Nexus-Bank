@@ -6,11 +6,11 @@ import { corsOptions } from './cors.config';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  app.use(cookieParser());
+  app.use(cookieParser()); 
   app.useGlobalPipes(
     new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
+      whitelist: true,//remove extra fields in payload other than in dto 
+      forbidNonWhitelisted: true,// return bad request if extra fields than dto
       transform: true,
     }),
   );

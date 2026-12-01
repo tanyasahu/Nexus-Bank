@@ -56,6 +56,7 @@ Order and scope set by ADR-0013, then narrowed by ADR-0018 (2026-11-18):
 | 04 | Product catalog & applications | ⏸ Skipped (ADR-0018) | |
 | 05 | Offers, marketing, CRM | ⏸ Skipped (ADR-0018) | |
 | 06 | Admin console + RBAC, only for Modules 01–03 | 📝 Specs written (`docs/modules/admin/`), building | |
+| 07 | Real identity: Keycloak sign-in/sessions/reset/email verification, Twilio Verify onboarding OTP, admin sign-in (ADR-0038–0041); `sandbox` switch for tests | 🔨 Building (`module/07-real-identity`) | `docs/modules/real-identity/` |
 | 07 | Merchandise cart | ⏸ Skipped (ADR-0018) | |
 
 How the work is done (roles, guardrails, verification gate) is in

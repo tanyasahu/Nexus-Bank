@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ApiError, clearStoredAdminId, getStoredAdminId } from "@/lib/api";
+import { ApiError, api, clearStoredAdminId, getStoredAdminId } from "@/lib/api";
 import { adminApi } from "@/lib/admin-api";
 import type { AdminMe, NavCounts } from "@/lib/admin-types";
 
@@ -34,8 +34,14 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const alive = useRef(true);
 
   const signOut = useCallback(() => {
-    clearStoredAdminId();
-    router.replace("/admin/login");
+    // Ends the keycloak-mode admin session cookies (Real identity TD §7); failure is ignored.
+    void api.adminAuth
+      .logout()
+      .catch(() => undefined)
+      .finally(() => {
+        clearStoredAdminId();
+        router.replace("/admin/login");
+      });
   }, [router]);
 
   const load = useCallback(() => {

@@ -159,8 +159,70 @@ export interface RegistrationSubmitPayload {
   consentAccepted: boolean;
 }
 
+/** `token` is required in sandbox mode; keycloak mode sends `{}` (Real identity TD §4.4). */
 export interface EmailConfirmPayload {
-  token: string;
+  token?: string;
+}
+
+/** GET /auth/config (Real identity TD §7). Public; on any failure assume sandbox. */
+export interface AuthConfig {
+  identityProvider: "sandbox" | "keycloak";
+  smsOtpProvider: "sandbox" | "twilio";
+}
+
+export const SANDBOX_AUTH_CONFIG: AuthConfig = { identityProvider: "sandbox", smsOtpProvider: "sandbox" };
+
+export async function getAuthConfig(): Promise<AuthConfig> {
+  try {
+    const c = await get<Partial<AuthConfig> | undefined>("/auth/config");
+    return {
+      identityProvider: c?.identityProvider === "keycloak" ? "keycloak" : "sandbox",
+      smsOtpProvider: c?.smsOtpProvider === "twilio" ? "twilio" : "sandbox",
+    };
+  } catch {
+    return SANDBOX_AUTH_CONFIG;
+  }
+}
+
+/** Sandbox mode returns devToken; keycloak mode emails a real link and omits it (TD §4.5). */
+export interface ForgotPasswordResponse {
+  message?: string;
+  devToken?: string;
+}
+
+/** Same body as GET /admin/me (TD §7). */
+export interface AdminSignInResponse {
+  id: string;
+  name: string;
+}
+
+const SIGNUP_CONTACT_KEY = "nexus_signup_contact";
+
+/**
+ * The verify screens have no endpoint that returns the customer's own email /
+ * mobile, so registration keeps them for this browser session to fill in
+ * "We've emailed ... to <email>" / "+91 ••••••<last 4>". Absent → generic copy.
+ */
+export function rememberSignupContact(email: string, mobile: string) {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(SIGNUP_CONTACT_KEY, JSON.stringify({ email, mobile }));
+  } catch {
+    // ignore
+  }
+}
+
+export function getSignupContact(): { email?: string; mobile?: string } {
+  if (typeof window === "undefined") return {};
+  try {
+    const v = JSON.parse(window.sessionStorage.getItem(SIGNUP_CONTACT_KEY) ?? "{}");
+    return {
+      email: typeof v?.email === "string" && v.email ? v.email : undefined,
+      mobile: typeof v?.mobile === "string" && v.mobile ? v.mobile : undefined,
+    };
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -220,7 +282,8 @@ export const api = {
     login: (payload: LoginPayload) => post<{ customerId: string; activated: boolean }>("/auth/login", payload),
     logout: () => post<void>("/auth/logout"),
     forgotPassword: (payload: ForgotPasswordPayload) =>
-      post<void>("/auth/forgot-password", payload),
+      post<ForgotPasswordResponse | undefined>("/auth/forgot-password", payload),
+    config: () => getAuthConfig(),
     resetPassword: (payload: ResetPasswordPayload) =>
       post<void>("/auth/reset-password", payload),
   },
@@ -237,6 +300,12 @@ export const api = {
     sendMobileOtp: () => post<SendVerificationResponse>("/verification/mobile/send-otp"),
     confirmMobileOtp: (payload: MobileOtpConfirmPayload) =>
       post<{ state: string }>("/verification/mobile/confirm-otp", payload),
+  },
+  adminAuth: {
+    /** Keycloak mode only; the backend sets the admin session cookies (TD §6.3, §7). */
+    login: (username: string, password: string) =>
+      post<AdminSignInResponse>("/admin/auth/login", { username, password }),
+    logout: () => post<void>("/admin/auth/logout"),
   },
   kyc: {
     status: () => get<KycStatusResponse>("/kyc/status"),

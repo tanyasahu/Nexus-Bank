@@ -174,3 +174,12 @@ describe('Insights with Module 03 journal types (TD §9.2 item 8)', () => {
     expect(delta).toEqual({ 'Credit card bill': 300_000, 'Loan EMI': 200_000, 'Card spends': 70_000 });
   });
 });
+
+describe('Customer identity comes only from the session (ADR-0040 §5)', () => {
+  it('an x-customer-id header no longer grants access (403), even for an activated customer', async () => {
+    const c = await newCustomer(ctx, 'Hdr');
+    const r = await fetch(`${ctx.base}/banking/overview`, { headers: { 'x-customer-id': c.id } });
+    expect(r.status).toBe(403);
+    expect((await call(ctx, c.id, 'GET', '/banking/overview')).status).toBe(200);
+  });
+});

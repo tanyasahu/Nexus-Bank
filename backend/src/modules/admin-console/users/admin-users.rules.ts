@@ -32,3 +32,16 @@ export function leavesNoIamAdmin(users: AdminLite[], targetId: string, next: { r
   const remains = after.some((u) => u.roleCode === IAM && u.status === 'ACTIVE');
   return before && !remains;
 }
+
+/**
+ * Keycloak username for an admin (Module 07 TD §7, ADR-0039 §2): lower case,
+ * accents dropped, each run of non-alphanumerics one `.`, no leading or
+ * trailing dot. "Priya Menon" → "priya.menon".
+ */
+export const keycloakUsernameFor = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '.')
+    .replace(/^\.+|\.+$/g, '');

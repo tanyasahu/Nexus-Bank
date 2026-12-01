@@ -50,3 +50,7 @@ Use `/new-adr`. Never delete an ADR: supersede it, and link both ways.
 | [0035](0035-admin-permissions-and-role-matrix.md) | New permission codes and the role matrix (amends 0026 §3 table) | Admin | Accepted, architect's default |
 | [0036](0036-admin-api-conventions-and-misc.md) | Admin API conventions, masking, KYC API reshape, smaller decisions | Admin | Accepted, architect's default |
 | [0037](0037-audit-written-in-the-money-transaction.md) | The primary audit row is written inside the same DB transaction as the change; notifications stay after commit | Cross-cutting | Accepted, architect's default |
+| [0038](0038-real-identity-and-contact-verification.md) | Real Keycloak, Twilio Verify (trial) and free-tier SMTP for sign-in and contact verification; `sandbox` switch kept for tests; narrows "simulated is absolute" | Real identity | Accepted, owner-requested |
+| [0039](0039-keycloak-integration-shape.md) | Keycloak behind our own screens: Admin API + password grant, setup script, legacy login migration, Keycloak emails for verify/reset, admin sign-in | Real identity | Accepted, owner-chosen |
+| [0040](0040-oidc-sessions-in-cookies.md) | Keycloak tokens in httpOnly cookies, JWKS-verified per request with silent refresh; `x-customer-id` fallback removed | Real identity | Accepted, architect's default |
+| [0041](0041-twilio-verify-mobile-otp.md) | Twilio Verify for onboarding mobile OTP; daily send cap and stable error codes | Real identity | Accepted, architect's default |

@@ -33,8 +33,8 @@ demo that will never hold real funds is its own kind of waste).
 
 | Gap | Current state | Required before production |
 |---|---|---|
-| Session forgeable | `nexus_session` cookie is the raw customer id, unsigned, unverified (`common/middleware/session.middleware.ts`) | Signed, short-lived JWT or server-side session store (Redis), verified signature on every request, rotated on privilege change |
-| Password storage | Raw SHA-256, no salt (`auth.service.ts`, `registration.service.ts` — both explicitly commented as Phase 1 stubs) | bcrypt/argon2 with per-user salt, or delegate entirely to real Keycloak (which is the actual intent of ADR-0001 — `keycloak.service.ts` is already the seam to swap) |
+| Session forgeable | Sandbox mode: `nexus_session` is the raw customer id, unsigned. Keycloak mode (ADR-0040): signed Keycloak JWTs verified per request — but refresh-token rotation/reuse detection is off and the password grant (ROPC) is used (ADR-0039) | Signed, short-lived JWT or server-side session store (Redis), verified signature on every request, rotated on privilege change |
+| Password storage | Sandbox mode: raw SHA-256, no salt. Keycloak mode: Keycloak owns passwords; legacy hashes are nulled on first login (ADR-0039 §3) | Run only in Keycloak mode (remove the sandbox identity path); move from the password grant to Authorization Code + PKCE with a themed Keycloak login; enable refresh-token rotation; Keycloak on a real database, not `start-dev` |
 | No MFA | Deferred per ADR-0004 | Mandatory for a real bank login — TOTP or SMS/email step-up at minimum |
 | No rate limiting | None anywhere — login, OTP send/confirm, forgot-password are all unthrottled | Per-IP and per-account rate limits on every credential/OTP endpoint; account lockout with exponential backoff |
 | Cookies not `secure` | `secure: false` hardcoded in `auth.controller.ts`/`registration.controller.ts` (correct for local HTTP dev) | `secure: true`, `sameSite: 'strict'` or equivalent once served over HTTPS |

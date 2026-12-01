@@ -3,7 +3,7 @@ import { PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { adminForRequest, permissionDenied } from './admin-identity';
-import { ANY_ADMIN, REQUIRED_PERMISSIONS } from './require-permission.decorator';
+import { ANY_ADMIN, PUBLIC_ADMIN_ROUTE, REQUIRED_PERMISSIONS } from './require-permission.decorator';
 
 const ADMIN_PATH = /^\/?(admin|sandbox)(\/|$)/;
 
@@ -35,6 +35,8 @@ export class PermissionGuard implements CanActivate {
     const isAdminRoute = controllerPaths(ctx).some((p) => ADMIN_PATH.test(p)) || ADMIN_PATH.test(String(req.path ?? ''));
     if (!isAdminRoute) return true;
 
+    // Admin sign-in/sign-out only (TD §6.3): they run before an admin session exists.
+    if (this.reflector.getAllAndOverride<boolean>(PUBLIC_ADMIN_ROUTE, [ctx.getHandler(), ctx.getClass()])) return true;
     const admin = await adminForRequest(this.prisma, req);
     const targets = [ctx.getHandler(), ctx.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(ANY_ADMIN, targets)) return true;

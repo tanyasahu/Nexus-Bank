@@ -17,3 +17,12 @@ export const RequirePermission = (...permissions: [Permission, ...Permission[]])
  * fail-closed rule still catches a handler that has neither decorator.
  */
 export const AllowAnyAdmin = () => SetMetadata(ANY_ADMIN, true);
+
+export const PUBLIC_ADMIN_ROUTE = 'admin:publicRoute';
+
+/**
+ * Lets an `/admin/*` handler run with no resolved admin: only the keycloak-mode
+ * sign-in and sign-out (Module 07 TD §6.3), which exist to establish or end
+ * the admin session. Nothing else may use it.
+ */
+export const PublicAdminRoute = () => SetMetadata(PUBLIC_ADMIN_ROUTE, true);
