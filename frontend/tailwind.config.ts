@@ -14,6 +14,16 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        // Admin console v1 palette (TD module 06 §8.1). Used only under /admin.
+        admin: {
+          canvas: "#F6F8FC", surface: "#FFFFFF", border: "#E3E8F2", divider: "#EEF1F7",
+          "input-border": "#CBD3E1", ink: "#101B35", "ink-2": "#2B3550", muted: "#5A6478", faint: "#9AA3B5",
+          blue: "#315CF5", "blue-hover": "#2447C9", "blue-soft": "#EEF2FF", "blue-ink": "#2447C9",
+          selected: "#F5F7FF", teal: "#16B8A6", amber: "#F2A33A", success: "#12805C", danger: "#C8312F",
+          "ok-bg": "#E7F6EF", "ok-fg": "#0E6B4C", "warn-bg": "#FEF3E2", "warn-fg": "#8A4108",
+          "fail-bg": "#FDECEC", "fail-fg": "#A52422", "info-fg": "#1E2F7A",
+          "side-text": "#C3CBDC", "side-group": "#8E99B2", "side-active": "#1E2A4D", "side-badge": "#2E3A5C", "side-sub": "#9AA9C7",
+        },
         "deep-navy": "#101B35", // Deep Navy: text, headers, nav (17.4:1 on white)
         "royal-blue": "#315CF5", // Royal Blue: primary actions, focus, selection (5.0:1)
         "royal-blue-ink": "#2447C9", // v2 link / active-text blue (7.0:1); hover #1A3399

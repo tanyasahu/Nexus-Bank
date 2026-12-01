@@ -1,4 +1,4 @@
-import { AccountType } from '@prisma/client';
+import { AccountType, JournalType } from '@prisma/client';
 import { BankingRuleError } from '../common/rule-error';
 
 export interface AccountState {
@@ -10,7 +10,11 @@ export interface AccountState {
   /** Needed for the CREDIT_CARD overpayment invariant (cards-loans-deposits TD §4.1). */
   type: AccountType;
   status: 'ACTIVE' | 'CLOSED';
+  /** Owner's customer status (ADR-0029): NONE for system accounts and ACTIVE customers. */
+  restriction: 'NONE' | 'DEBIT_FROZEN' | 'TOTAL_FROZEN';
 }
+
+const FREEZABLE = new Set<AccountType>(['SAVINGS', 'CURRENT', 'SALARY', 'CREDIT_CARD']);
 
 export interface LedgerLine {
   accountId: string;
@@ -24,7 +28,7 @@ export interface LedgerLine {
  * every account touched, checks the entry and returns resulting balances.
  * LedgerService is the only caller; it persists the result in one transaction.
  */
-export function applyLines(accounts: Map<string, AccountState>, lines: LedgerLine[]) {
+export function applyLines(accounts: Map<string, AccountState>, lines: LedgerLine[], journalType: JournalType) {
   if (lines.length < 2 || lines.some((l) => l.amountPaise === 0n)) {
     throw new BankingRuleError('LEDGER_INVALID', 'A journal entry needs at least two non-zero lines.');
   }
@@ -38,6 +42,23 @@ export function applyLines(accounts: Map<string, AccountState>, lines: LedgerLin
     if (!account) throw new BankingRuleError('LEDGER_INVALID', `Unknown account ${line.accountId}.`);
     if (account.status !== 'ACTIVE') throw new BankingRuleError('ACCOUNT_CLOSED', 'This account is closed.');
     running.set(line.accountId, running.get(line.accountId) ?? account.balancePaise);
+  }
+
+  // Customer freeze (TD §6.3, ADR-0029), on the NET movement per account so a
+  // loan disbursal (credit P, debit fee F) still lands on a debit-frozen account.
+  const netMove = new Map<string, bigint>();
+  for (const line of lines) netMove.set(line.accountId, (netMove.get(line.accountId) ?? 0n) + line.amountPaise);
+  if (journalType !== 'REVERSAL') {
+    for (const [id, delta] of netMove) {
+      const a = accounts.get(id)!;
+      if (!FREEZABLE.has(a.type)) continue;
+      if (a.restriction === 'TOTAL_FROZEN') {
+        throw new BankingRuleError('ACCOUNT_FROZEN', 'Your account is frozen. Please contact NEXUS support.');
+      }
+      if (a.restriction === 'DEBIT_FROZEN' && delta < 0n && journalType !== 'FEE') {
+        throw new BankingRuleError('DEBIT_FROZEN', 'Payments from your account are on hold. Please contact NEXUS support.');
+      }
+    }
   }
 
   // Funds check on the net movement per account, so amount + fee is checked together.

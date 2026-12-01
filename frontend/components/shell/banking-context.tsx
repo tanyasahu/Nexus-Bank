@@ -1,5 +1,6 @@
 "use client";
 
+import { SUPPORT_PHONE } from "@/lib/restriction";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, api } from "@/lib/api";
@@ -35,6 +36,7 @@ export function BankingProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [closed, setClosed] = useState(false);
   const [hideAmounts, setHideAmounts] = useState(false);
 
   const load = useCallback(async () => {
@@ -43,6 +45,10 @@ export function BankingProvider({ children }: { children: React.ReactNode }) {
       setOverview(o);
       applyComfort(o.customer.comfortMode);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 403 && err.code === "ACCOUNT_CLOSED") {
+        setClosed(true);
+        return;
+      }
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         // Signed in but not activated → onboarding; otherwise → sign in.
         const signedIn = await api.kyc.status().then(() => true).catch(() => false);
@@ -96,6 +102,18 @@ export function BankingProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  if (closed) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div role="alert" className="max-w-md text-center space-y-3">
+          <h1 className="text-h2 text-ink-900">This account is closed.</h1>
+          <p className="text-body text-ink-700">
+            Please call us on <a className="font-semibold text-royal-blue underline" href={`tel:${SUPPORT_PHONE.replace(/s/g, "")}`}>{SUPPORT_PHONE}</a>.
+          </p>
+        </div>
+      </div>
+    );
+  }
   if (error) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6">

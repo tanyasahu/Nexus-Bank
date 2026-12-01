@@ -17,3 +17,11 @@ export class BankingRuleError extends HttpException {
     );
   }
 }
+
+/** Ledger refusals caused by the customer's status (ADR-0029). */
+export const FREEZE_CODES = ['DEBIT_FROZEN', 'ACCOUNT_FROZEN'] as const;
+
+export const isFreezeError = (e: unknown): boolean => e instanceof BankingRuleError && (FREEZE_CODES as readonly string[]).includes(e.code);
+
+/** Failure code stored on payments, EMI and RD attempts when a freeze stopped them (TD §2). */
+export const ACCOUNT_RESTRICTED = 'ACCOUNT_RESTRICTED';

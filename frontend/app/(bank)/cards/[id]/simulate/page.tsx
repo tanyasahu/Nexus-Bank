@@ -1,5 +1,6 @@
 "use client";
 
+import { cardDeclineText } from "@/lib/restriction";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, XCircle } from "lucide-react";
@@ -180,7 +181,7 @@ function PurchaseResult({ result, isCredit }: { result: SimulatePurchaseResult; 
         />
       ) : (
         <p role="alert" className="text-body text-error" data-testid="decline-text">
-          {result.declineText ?? "The purchase was declined."} No money was taken.
+          {cardDeclineText(result.declineCode, result.declineText)}. No money was taken.
         </p>
       )}
     </Card>

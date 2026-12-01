@@ -3,6 +3,7 @@ import { ActorType, Prisma, ProductAction, ProductActionKind } from '@prisma/cli
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../customer-identity/audit/audit.service';
 import { Registry } from '../../banking/common/registries';
+import { CustomerStatusService } from '../../customer-identity/customer-status/customer-status.service';
 import { BankingRuleError } from '../../banking/common/rule-error';
 import { OtpService } from '../../banking/payments/otp.service';
 import { SandboxClock } from '../../banking/sandbox/sandbox-clock.service';
@@ -42,6 +43,7 @@ export class ProductActionsService {
     private readonly otp: OtpService,
     private readonly clock: SandboxClock,
     private readonly audit: AuditService,
+    private readonly customerStatus: CustomerStatusService,
     @Inject(PRODUCT_ACTION_HANDLERS) private readonly handlers: Registry<ProductActionHandler>,
   ) {}
 
@@ -60,6 +62,7 @@ export class ProductActionsService {
     idempotencyKey: string,
   ): Promise<ProductActionCreated> {
     this.handler(kind); // fail fast if nothing can confirm it
+    await this.statusGuard(kind, customerId); // TD §6.4
     const action = await this.prisma.productAction.create({
       data: { customerId, kind, targetId, payload: payload as Prisma.InputJsonValue, idempotencyKey, createdAt: this.clock.now() },
     });
@@ -75,6 +78,21 @@ export class ProductActionsService {
       failureCode: a.failureCode,
       result: (a.resultJson as Record<string, unknown> | null) ?? null,
     };
+  }
+
+  /** TD §6.4: which customer status each kind needs. PIN change needs none. */
+  private statusGuard(kind: ProductActionKind, customerId: string, tx?: Prisma.TransactionClient) {
+    switch (kind) {
+      case 'DEPOSIT_OPEN':
+      case 'LOAN_PREAPPROVED':
+        return this.customerStatus.assertActive(customerId, tx);
+      case 'LOAN_FORECLOSE':
+        return this.customerStatus.assertCanDebit(customerId, tx);
+      case 'DEPOSIT_PREMATURE':
+        return this.customerStatus.assertCanCredit(customerId, tx);
+      default:
+        return undefined;
+    }
   }
 
   async confirm(customerId: string, actionId: string, body: ConfirmBody): Promise<ProductActionResponse> {
@@ -111,6 +129,7 @@ export class ProductActionsService {
             }
             throw new BankingRuleError('OTP_INVALID', 'That code isn’t right.', { attemptsLeft: check.attemptsLeft });
           }
+          await this.statusGuard(action.kind, customerId, tx); // re-checked under the customer lock
           result = await h.execute(tx, fresh, body);
           await h.auditInTx?.(tx, fresh, result);
           return tx.productAction.update({

@@ -19,6 +19,7 @@ function repaymentStatus(r: LoanRepayment, comfort: boolean) {
 function failureReason(code: string | null): string {
   if (code === "INSUFFICIENT_FUNDS") return "Not enough money in the account. We’ll try again tomorrow — no penalty in the sandbox.";
   if (code === "ACCOUNT_CLOSED") return "The account is closed.";
+  if (code === "ACCOUNT_RESTRICTED") return "Your account has a restriction, so the payment wasn’t taken. We’ll try again tomorrow.";
   return code ? code.replace(/_/g, " ").toLowerCase() : "";
 }
 

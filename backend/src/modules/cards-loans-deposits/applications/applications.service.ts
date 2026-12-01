@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, ProductCode } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { istDate } from '../../banking/common/money';
+import { CustomerStatusService } from '../../customer-identity/customer-status/customer-status.service';
 import { BankingRuleError } from '../../banking/common/rule-error';
 import { ageYears } from './recommendation';
 import { toSummary } from './application-view';
@@ -17,7 +18,10 @@ const DAY = 86_400_000;
  */
 @Injectable()
 export class ApplicationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly customerStatus: CustomerStatusService,
+  ) {}
 
   async list(customerId: string) {
     const rows = await this.prisma.application.findMany({ where: { customerId }, orderBy: { submittedAt: 'desc' } });
@@ -35,6 +39,7 @@ export class ApplicationsService {
    * 30 days of a decline. Call under the per-customer advisory lock.
    */
   async assertCanApply(tx: Tx, customerId: string, productCode: ProductCode, now: Date) {
+    await this.customerStatus.assertActive(customerId, tx); // TD §6.4: no new applications while restricted
     const open = await tx.application.findFirst({
       where: { customerId, productCode, status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } },
     });

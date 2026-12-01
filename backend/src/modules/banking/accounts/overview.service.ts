@@ -87,6 +87,7 @@ export class OverviewService {
         customerNumber: customer.customerNumber,
         upiId: customer.upiId,
         tier: tierFor(relationshipValue), // ADR-0016 §2, ADR-0024 §4
+        restriction: customer.status === 'DEBIT_FROZEN' || customer.status === 'TOTAL_FROZEN' ? customer.status : null, // TD §6.4
         comfortMode: customer.comfortMode,
         comfortPrompted: customer.comfortPrompted,
         age: this.ageFrom((kyc?.personalInfo as { dob?: string } | null)?.dob),

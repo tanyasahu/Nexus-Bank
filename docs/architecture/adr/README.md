@@ -39,3 +39,14 @@ Use `/new-adr`. Never delete an ADR: supersede it, and link both ways.
 | [0024](0024-deposits-fd-rd.md) | Fixed and recurring deposits — products, rates, interest, maturity, premature withdrawal | Cards/Loans/Deposits | Accepted, architect's default |
 | [0025](0025-module03-ledger-otp-and-starting-state.md) | Module 03 cross-cutting rules — ledger accounts, OTP policy, starting state, concurrency | Cards/Loans/Deposits | Accepted, architect's default |
 | [0026](0026-admin-rbac-foundation-in-module-03.md) | Admin RBAC foundation is built in Module 03 (prerequisite); Module 06 adds admin screens and admin-user management | Admin | Accepted, architect's default |
+| [0027](0027-admin-screens-built-and-cut.md) | Admin screens built, and what is cut from each design artboard | Admin | Accepted, architect's default |
+| [0028](0028-no-fraud-monitoring-screen.md) | No fraud-monitoring screen; failed payments visible in Transactions | Admin | Accepted, architect's default |
+| [0029](0029-customer-status-management.md) | Customer status: Active / debit freeze / total freeze / closed; ledger-level enforcement; no maker-checker | Admin / Banking | Accepted, architect's default |
+| [0030](0030-admin-user-and-role-management.md) | `users.manage`: read-only roles and matrix; add, re-role, suspend admin users | Admin | Accepted, architect's default |
+| [0031](0031-admin-audit-log-screen.md) | Audit log screen: read-only, filters, audited CSV export, append-only guards | Admin | Accepted, architect's default |
+| [0032](0032-admin-transactions-view.md) | Transactions view: payments and ledger, postings drill-down, no reverse or release | Admin | Accepted, architect's default |
+| [0033](0033-admin-dashboard-kpis.md) | Dashboard: real KPIs only, computed from the database | Admin | Accepted, architect's default |
+| [0034](0034-admin-navigation.md) | Admin nav groups, permission per item, real badges | Admin | Accepted, architect's default |
+| [0035](0035-admin-permissions-and-role-matrix.md) | New permission codes and the role matrix (amends 0026 §3 table) | Admin | Accepted, architect's default |
+| [0036](0036-admin-api-conventions-and-misc.md) | Admin API conventions, masking, KYC API reshape, smaller decisions | Admin | Accepted, architect's default |
+| [0037](0037-audit-written-in-the-money-transaction.md) | The primary audit row is written inside the same DB transaction as the change; notifications stay after commit | Cross-cutting | Accepted, architect's default |

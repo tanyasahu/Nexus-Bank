@@ -3,7 +3,7 @@ import { ActorType, CardChannel, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../customer-identity/audit/audit.service';
 import { BankingBootstrapService, SYSTEM } from '../../banking/bootstrap/banking-bootstrap.service';
-import { BankingRuleError } from '../../banking/common/rule-error';
+import { BankingRuleError, isFreezeError } from '../../banking/common/rule-error';
 import { LedgerService } from '../../banking/ledger/ledger.service';
 import { NotificationsService } from '../../banking/notifications/notifications.service';
 import { SandboxClock } from '../../banking/sandbox/sandbox-clock.service';
@@ -80,6 +80,8 @@ export class CardPurchaseService {
               tx,
             );
           } catch (e) {
+            // ADR-0029: a customer freeze is a recorded decline like any other, not an error page.
+            if (isFreezeError(e)) throw new Decline('ACCOUNT_RESTRICTED');
             if (e instanceof BankingRuleError && e.code === 'INSUFFICIENT_FUNDS') {
               throw new Decline(c.kind === 'CREDIT' ? 'CREDIT_LIMIT_EXCEEDED' : 'INSUFFICIENT_FUNDS');
             }

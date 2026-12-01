@@ -7,6 +7,10 @@ import { VerificationModule } from './modules/customer-identity/verification/ver
 import { KycModule } from './modules/customer-identity/kyc/kyc.module';
 import { KycAdminModule } from './modules/customer-identity/kyc-admin/kyc-admin.module';
 import { AdminRbacModule } from './modules/customer-identity/admin-rbac/admin-rbac.module';
+import { CustomerStatusModule } from './modules/customer-identity/customer-status/customer-status.module';
+import { AdminUsersModule } from './modules/admin-console/users/admin-users.module';
+import { AuditLogModule } from './modules/admin-console/audit/audit-log.module';
+import { AdminConsoleModule } from './modules/admin-console/admin-console.module';
 import { ActivationModule } from './modules/customer-identity/activation/activation.module';
 import { AuditModule } from './modules/customer-identity/audit/audit.module';
 import { SessionMiddleware } from './modules/customer-identity/common/middleware/session.middleware';
@@ -31,6 +35,10 @@ import { ProductsModule } from './modules/cards-loans-deposits/products/products
     KycModule,
     KycAdminModule,
     AdminRbacModule,
+    CustomerStatusModule,
+    AdminUsersModule,
+    AuditLogModule,
+    AdminConsoleModule,
     LoansModule, // before Deposits: loans.collectDue registers ahead of RD collection (TD §6)
     CardsModule,
     DepositsModule,

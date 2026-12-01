@@ -103,6 +103,7 @@ export const DECLINE_TEXT: Record<string, string> = {
   DAILY_LIMIT_EXCEEDED: 'This would go over today’s limit for this type of payment.',
   INSUFFICIENT_FUNDS: 'Not enough money in the linked account.',
   CREDIT_LIMIT_EXCEEDED: 'This would go over your available credit.',
+  ACCOUNT_RESTRICTED: 'Card declined: account restricted',
 };
 
 /** ADR-0020 §4: max(5% rounded up to the rupee, ₹200), never above the balance. */

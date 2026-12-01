@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { API_URL, KYC_ADMIN, registerAndVerify, skipIfBackendDown } from "./helpers";
+import { API_URL, KYC_ADMIN, registerAndVerify, skipIfAdminApiMissing, findKycSubmission } from "./helpers";
 
 /**
  * KYC draft resume (ADR-0006): a customer who leaves mid-KYC must come
@@ -8,7 +8,7 @@ import { API_URL, KYC_ADMIN, registerAndVerify, skipIfBackendDown } from "./help
  * Requires a running backend + migrated database; skips otherwise.
  */
 
-test.beforeAll(async ({ request }) => skipIfBackendDown(request));
+test.beforeAll(async ({ request }) => skipIfAdminApiMissing(request));
 
 test("Continue KYC resumes at the next unsaved step with saved answers prefilled", async ({ page }) => {
   await registerAndVerify(page);
@@ -63,11 +63,8 @@ test("additional-info request shows the reviewer's note and reopens the prefille
   await page.getByRole("button", { name: /Submit and e-sign/ }).click();
   await expect(page).toHaveURL(/\/onboarding\/kyc\/6/);
 
-  const queue = await (
-    await request.get(`${API_URL}/admin/kyc/queue`, { headers: { "x-admin-id": KYC_ADMIN } })
-  ).json();
-  const submission = queue.find((item: { customer: { email: string } }) => item.customer.email === customer.email);
-  const res = await request.post(`${API_URL}/admin/kyc/${submission.id}/request-info`, {
+  const submissionId = await findKycSubmission(request, customer.email);
+  const res = await request.post(`${API_URL}/admin/kyc/${submissionId}/request-info`, {
     headers: { "x-admin-id": KYC_ADMIN },
     data: { note: "Please add your address." },
   });

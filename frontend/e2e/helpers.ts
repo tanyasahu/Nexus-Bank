@@ -107,3 +107,52 @@ export async function primaryAccountNumber(page: Page): Promise<string> {
   const details = await (await page.request.get(`${API_URL}/banking/accounts/${accounts[0].id}`)).json();
   return details.accountNumber as string;
 }
+
+/** Seeded admins (ADR-0026 / TD module 06 §4.1). */
+export const OPS_ADMIN = "Priya Menon";
+export const IAM_ADMIN = "Vivek Rao";
+export const PRODUCT_ADMIN = "Rhea Kapadia";
+
+/**
+ * Module 06 full-stack specs call this in beforeAll: they skip, not fail, when the running
+ * backend predates the Module 06 admin routes (restart needed).
+ */
+export async function skipIfAdminApiMissing(request: APIRequestContext) {
+  const res = await request
+    .get(`${API_URL}/admin/nav-counts`, { headers: { "x-admin-id": OPS_ADMIN }, failOnStatusCode: false })
+    .catch(() => null);
+  test.skip(!res || !res.ok(), `Backend at ${API_URL} has no Module 06 admin routes (restart needed) — skipping.`);
+}
+
+export async function adminSignIn(page: Page, name: string) {
+  await page.goto("/admin/login");
+  await page.getByLabel("Your name").fill(name);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL(/\/admin(\/dashboard|\/customers|\/kyc|\/loans|\/cards)?(\?.*)?$/);
+}
+
+/** Authenticated admin GET returning parsed JSON (asserts a 2xx). */
+export async function adminGetJson<T = any>(request: APIRequestContext, name: string, path: string): Promise<T> {
+  const res = await request.get(`${API_URL}${path}`, { headers: { "x-admin-id": name } });
+  expect(res.ok(), `${path} should be 2xx, was ${res.status()}`).toBe(true);
+  return (await res.json()) as T;
+}
+
+/** A customer whose last name is distinct per call (Playwright specs must not share names). */
+export function namedCustomer(prefix: string) {
+  const c = uniqueCustomer();
+  return { ...c, firstName: prefix, lastName: `Spec${c.email.slice(11, 19)}` };
+}
+
+/**
+ * Finds a customer KYC submission through the Module 06 queue contract (TD section 5.8):
+ * paged { items, total, ... } with submissionId; q matches the customer email.
+ */
+export async function findKycSubmission(request: APIRequestContext, email: string): Promise<string> {
+  const res = await request.get(`${API_URL}/admin/kyc/queue?q=${encodeURIComponent(email)}&pageSize=100`, { headers: { "x-admin-id": KYC_ADMIN } });
+  expect(res.ok(), "KYC queue should load").toBe(true);
+  const queue = (await res.json()) as { items: { submissionId: string; customer: { email: string } }[] };
+  const found = queue.items.find((item) => item.customer.email === email);
+  expect(found, "submitted KYC should appear in the admin queue").toBeTruthy();
+  return found!.submissionId;
+}

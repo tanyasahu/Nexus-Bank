@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { API_URL, KYC_ADMIN, registerAndVerify, skipIfBackendDown } from "./helpers";
+import { API_URL, KYC_ADMIN, registerAndVerify, skipIfAdminApiMissing, findKycSubmission } from "./helpers";
 
 /**
  * Full-stack regression test for Module 01 (ADR-0008): register -> verify
@@ -8,7 +8,7 @@ import { API_URL, KYC_ADMIN, registerAndVerify, skipIfBackendDown } from "./help
  * Requires a running backend + migrated database; skips otherwise.
  */
 
-test.beforeAll(async ({ request }) => skipIfBackendDown(request));
+test.beforeAll(async ({ request }) => skipIfAdminApiMissing(request));
 
 test("register -> verify email -> verify mobile -> KYC -> admin approve -> activated", async ({ page, request }) => {
   const customer = await registerAndVerify(page);
@@ -43,13 +43,9 @@ test("register -> verify email -> verify mobile -> KYC -> admin approve -> activ
   await expect(page.getByText("Submission received")).toBeVisible();
 
   // Admin approves via API, keeping this spec independent of the admin UI.
-  const queue = await (
-    await request.get(`${API_URL}/admin/kyc/queue`, { headers: { "x-admin-id": KYC_ADMIN } })
-  ).json();
-  const submission = queue.find((item: { customer: { email: string } }) => item.customer.email === customer.email);
-  expect(submission, "submitted KYC should appear in the admin queue").toBeTruthy();
+  const submissionId = await findKycSubmission(request, customer.email);
 
-  const approveRes = await request.post(`${API_URL}/admin/kyc/${submission.id}/approve`, {
+  const approveRes = await request.post(`${API_URL}/admin/kyc/${submissionId}/approve`, {
     headers: { "x-admin-id": KYC_ADMIN },
     data: { note: "Automated test approval" },
   });

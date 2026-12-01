@@ -9,7 +9,8 @@ import { BankingBootstrapService, SYSTEM } from '../bootstrap/banking-bootstrap.
 import { bankAccountTypeFilter } from '../common/account-types';
 import { billAmountPaise, isValidUpiId } from '../common/banking-rules';
 import { istStartOfDay, maskAccount, newReference, newUtr, toNum } from '../common/money';
-import { BankingRuleError } from '../common/rule-error';
+import { ACCOUNT_RESTRICTED, BankingRuleError, isFreezeError } from '../common/rule-error';
+import { CustomerStatusService } from '../../customer-identity/customer-status/customer-status.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SandboxClock } from '../sandbox/sandbox-clock.service';
@@ -70,6 +71,7 @@ export class PaymentsService {
     private readonly notifications: NotificationsService,
     private readonly clock: SandboxClock,
     private readonly audit: AuditService,
+    private readonly customerStatus: CustomerStatusService,
   ) {}
 
   // ----------------------------------------------------------- resolution
@@ -222,6 +224,7 @@ export class PaymentsService {
   }
 
   async quote(customerId: string, input: CreatePaymentInput) {
+    await this.customerStatus.assertCanDebit(customerId); // TD §6.4: plain refusal before anything else
     const r = await this.resolve(customerId, input);
     const amount = BigInt(input.amountPaise);
     const { feePaise, totalPaise } = await this.rules(customerId, { ...input, amountPaise: amount }, r);
@@ -233,6 +236,7 @@ export class PaymentsService {
   }
 
   async create(customerId: string, idempotencyKey: string, input: CreatePaymentInput) {
+    await this.customerStatus.assertCanDebit(customerId);
     const existing = await this.prisma.payment.findUnique({ where: { customerId_idempotencyKey: { customerId, idempotencyKey } } });
     if (existing) return this.createResponse(existing);
 
@@ -396,6 +400,11 @@ export class PaymentsService {
       return done;
     } catch (e) {
       if (e instanceof BankingRuleError) {
+        // A freeze on either side (sender debit, or a total-frozen receiver) stops it with one customer-facing code (TD §6.4).
+        if (isFreezeError(e)) {
+          await this.fail(p, ACCOUNT_RESTRICTED, 'Account restricted.');
+          return this.prisma.payment.findUniqueOrThrow({ where: { id: p.id } });
+        }
         await this.fail(p, e.code, (e.getResponse() as { message: string }).message);
         return this.prisma.payment.findUniqueOrThrow({ where: { id: p.id } });
       }

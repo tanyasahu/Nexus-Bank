@@ -8,7 +8,7 @@ describe('PaymentsService.settleProcessing — audit', () => {
     const audit = { write: jest.fn() };
     const clock = { now: () => new Date() };
     const svc = new PaymentsService(
-      prisma as never, {} as never, {} as never, {} as never, {} as never, {} as never, notifications as never, clock as never, audit as never,
+      prisma as never, {} as never, {} as never, {} as never, {} as never, {} as never, notifications as never, clock as never, audit as never, {} as never,
     );
     await svc.settleProcessing();
     expect(audit.write).toHaveBeenCalledWith(

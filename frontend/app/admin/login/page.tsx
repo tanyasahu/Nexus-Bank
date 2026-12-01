@@ -25,7 +25,6 @@ export default function AdminLoginPage() {
   const router = useRouter();
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [noAccess, setNoAccess] = useState<AdminMe | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -33,7 +32,6 @@ export default function AdminLoginPage() {
     if (!name.trim()) return;
     setBusy(true);
     setError(null);
-    setNoAccess(null);
     try {
       const res = await fetch(`${API_URL}/admin/me`, { headers: { "x-admin-id": name.trim() } });
       if (!res.ok) {
@@ -43,12 +41,8 @@ export default function AdminLoginPage() {
       }
       const me = (await res.json()) as AdminMe;
       setStoredAdminId(me.id);
-      if (me.permissions.includes("kyc.review")) {
-        router.push("/admin/kyc");
-      } else {
-        // Screens for other roles arrive with the admin console (Module 06).
-        setNoAccess(me);
-      }
+      // /admin routes by permission: first visible screen, or the "no screens" page.
+      router.push("/admin");
     } catch {
       setError("Couldn’t reach the server. Please try again.");
     } finally {
@@ -82,11 +76,6 @@ export default function AdminLoginPage() {
           {error && (
             <p id="admin-login-error" role="alert" className="text-small text-error">
               {error}
-            </p>
-          )}
-          {noAccess && (
-            <p role="status" className="text-small text-ink-700">
-              Signed in as {noAccess.name} ({noAccess.role.name}). There are no screens for your role yet.
             </p>
           )}
           <Button type="submit" className="w-full" loading={busy} loadingText="Checking…">

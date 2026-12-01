@@ -9,6 +9,8 @@
  * decide what to do with 401/403.
  */
 
+import { restrictionText } from "./restriction";
+
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
 export class ApiError extends Error {
@@ -92,7 +94,10 @@ export async function request<TResponse>(
   if (!res.ok) {
     const raw = body && typeof body === "object" && "message" in body ? (body as { message: unknown }).message : undefined;
     const message = Array.isArray(raw) ? raw.join(" ") : raw ? String(raw) : `Request failed (${res.status})`;
-    throw new ApiError(res.status, message, body);
+    const code = body && typeof body === "object" ? (body as { code?: unknown }).code : undefined;
+    // Customer-side restriction codes become plain words (Admin TD §6.4); admin screens keep the server text.
+    const plain = path.startsWith("/admin") || typeof code !== "string" ? undefined : restrictionText(code);
+    throw new ApiError(res.status, plain ?? message, body);
   }
 
   if (res.status === 204) return undefined as TResponse;
@@ -239,55 +244,5 @@ export const api = {
     saveDraft: (payload: KycDraftPayload) => post<{ step: string }>("/kyc/draft", payload),
     submit: () => post<KycSubmitResponse>("/kyc/submit"),
   },
-  admin: {
-    queue: (filter?: string) =>
-      get<AdminQueueItem[]>(`/admin/kyc/queue${filter ? `?filter=${encodeURIComponent(filter)}` : ""}`),
-    getSubmission: (submissionId: string) =>
-      get<AdminSubmissionDetail>(`/admin/kyc/${submissionId}`),
-    approve: (submissionId: string, note?: string) =>
-      post<AdminSubmissionDetail>(`/admin/kyc/${submissionId}/approve`, { note }),
-    reject: (submissionId: string, reason: string) =>
-      post<AdminSubmissionDetail>(`/admin/kyc/${submissionId}/reject`, { reason }),
-    requestInfo: (submissionId: string, note: string) =>
-      post<AdminSubmissionDetail>(`/admin/kyc/${submissionId}/request-info`, { note }),
-  },
 };
 
-export interface AutoCheckFailure {
-  check: string;
-  reason: string;
-}
-
-export interface AutoCheckResult {
-  passed: number;
-  total: number;
-  failures: AutoCheckFailure[];
-  faceMatchPercent: number;
-  riskFlags: string[];
-}
-
-export interface AdminQueueItem {
-  id: string;
-  customerId: string;
-  status: KycStatus;
-  step: string;
-  autoChecks: AutoCheckResult | null;
-  createdAt: string;
-  customer: { id: string; firstName: string; lastName: string; email: string };
-}
-
-export interface AdminSubmissionDetail {
-  id: string;
-  customerId: string;
-  status: KycStatus;
-  step: string;
-  personalInfo: Record<string, unknown>;
-  address: Record<string, unknown>;
-  documents: Record<string, unknown>;
-  nominee: Record<string, unknown> | null;
-  autoChecks: AutoCheckResult | null;
-  reviewerNote: string | null;
-  reviewedBy: string | null;
-  reviewedAt: string | null;
-  createdAt: string;
-}

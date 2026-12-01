@@ -6,8 +6,12 @@ import { Registry } from '../../banking/common/registries';
 import { BankingRuleError } from '../../banking/common/rule-error';
 import { NotificationsService } from '../../banking/notifications/notifications.service';
 import { SandboxClock } from '../../banking/sandbox/sandbox-clock.service';
+import { CustomerStatusService } from '../../customer-identity/customer-status/customer-status.service';
 import { AuditService } from '../../customer-identity/audit/audit.service';
 import { AdminContext, adminAudit, permissionDenied } from '../../customer-identity/admin-rbac/admin-identity';
+import { parseCsvEnum, parsePaging, parseString } from '../../admin-console/common/admin-query';
+import { eligibilityChecks } from './eligibility-checks';
+import { customerIdsMatching } from '../../admin-console/common/refs';
 import { lockCustomer } from '../product-actions/product-actions.service';
 import { APPLICATION_APPROVERS, ApplicationApprover } from './application-approvers';
 import { productName, toSummary } from './application-view';
@@ -22,8 +26,11 @@ export interface ListQuery {
   type?: string;
   status?: string;
   recommendation?: string;
-  page?: number;
-  pageSize?: number;
+  q?: string;
+  customerId?: string;
+  productCode?: string;
+  page?: number | string;
+  pageSize?: number | string;
 }
 
 const STATUSES: ApplicationStatus[] = ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'DECLINED', 'DISBURSED'];
@@ -49,6 +56,7 @@ export class ApplicationAdminService {
     private readonly clock: SandboxClock,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly customerStatus: CustomerStatusService,
     @Inject(APPLICATION_APPROVERS) private readonly approvers: Registry<ApplicationApprover>,
   ) {}
 
@@ -73,6 +81,13 @@ export class ApplicationAdminService {
       foirBps: a.foirBps,
       recommendation: a.recommendation,
       recommendationReasons: (a.recommendationReasons as string[]) ?? [],
+      eligibilityChecks: eligibilityChecks({
+        ageYears: a.ageYears,
+        sandboxScore: a.sandboxScore,
+        foirBps: a.foirBps,
+        monthlyIncomePaise: toNum(a.monthlyIncomePaise),
+        recommendationReasons: (a.recommendationReasons as string[]) ?? [],
+      }),
       recommendedLimitPaise: toNum(a.recommendedLimitPaise),
       decidedBy: a.decidedByAdminId ? { id: a.decidedByAdminId, name: admin?.name ?? a.decidedByAdminId, role: a.decidedByRole } : null,
       decisionNote: a.decisionNote,
@@ -92,13 +107,21 @@ export class ApplicationAdminService {
     const statuses = (q.status ? q.status.split(',') : ['SUBMITTED', 'UNDER_REVIEW']).filter((s): s is ApplicationStatus =>
       STATUSES.includes(s as ApplicationStatus),
     );
+    // TD §5.9: q is the reference or the customer's name/number; customerId narrows to one customer.
+    const text = parseString(q.q, 'q');
+    const customerId = parseString(q.customerId, 'customerId');
+    if (customerId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(customerId)) throw new BadRequestException('customerId must be a customer id.');
+    const productCodes = parseCsvEnum(q.productCode, ['PL', 'HL', 'VL', 'ED', 'CC_SIGNATURE'] as const, 'productCode');
+    const matching = text ? await customerIdsMatching(this.prisma, text) : [];
     const where: Prisma.ApplicationWhereInput = {
       type: { in: types },
+      ...(customerId ? { customerId } : {}),
+      ...(productCodes ? { productCode: { in: productCodes } } : {}),
+      ...(text ? { OR: [{ reference: { contains: text, mode: 'insensitive' } }, { customerId: { in: matching } }] } : {}),
       status: { in: statuses },
       ...(q.recommendation && RECS.includes(q.recommendation as Recommendation) ? { recommendation: q.recommendation as Recommendation } : {}),
     };
-    const pageSize = Math.min(100, Math.max(1, Number(q.pageSize) || 20));
-    const page = Math.max(1, Number(q.page) || 1);
+    const { page, pageSize } = parsePaging(q, 20);
     const todayStart = istStartOfDay(this.clock.now());
     const scoped = { type: { in: allowed } };
     const [rows, total, submitted, underReview, approvedToday, declinedToday] = await Promise.all([
@@ -109,7 +132,7 @@ export class ApplicationAdminService {
       this.prisma.application.count({ where: { ...scoped, status: { in: ['APPROVED', 'DISBURSED'] }, decidedAt: { gte: todayStart } } }),
       this.prisma.application.count({ where: { ...scoped, status: 'DECLINED', decidedAt: { gte: todayStart } } }),
     ]);
-    return { items: await Promise.all(rows.map((r) => this.view(r))), total, counts: { submitted, underReview, approvedToday, declinedToday } };
+    return { items: await Promise.all(rows.map((r) => this.view(r))), total, page, pageSize, counts: { submitted, underReview, approvedToday, declinedToday } };
   }
 
   private async scopedFind(admin: AdminContext, id: string) {
@@ -164,6 +187,8 @@ export class ApplicationAdminService {
         if (approver.customerLock) await lockCustomer(tx, found.customerId);
         const cur = await this.lockOpen(tx, id);
         from = cur.status;
+        // TD §5.9: no disbursal or card issue while the customer is restricted; checked under the locks, before posting.
+        await this.customerStatus.assertActive(found.customerId, tx);
         const outcome = await approver.approve(tx, cur, { creditLimitPaise: body.creditLimitPaise, now });
         const app = await tx.application.update({
           where: { id },

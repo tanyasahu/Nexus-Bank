@@ -10,27 +10,39 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum CustomerStatus {
+  ACTIVE
+  DEBIT_FROZEN
+  TOTAL_FROZEN
+  CLOSED
+}
+
 model Customer {
-  id               String               @id @default(uuid())
-  authIdentityId   String               @unique // Keycloak user id (sub claim) — ADR-0001
-  email            String               @unique
-  mobile           String               @unique
-  firstName        String
-  lastName         String
-  passwordHash     String? // Phase 1 stand-in while KeycloakService is stubbed; see auth/keycloak.service.ts
-  emailVerified    Boolean              @default(false)
-  mobileVerified   Boolean              @default(false)
-  kycStatus        KycStatus            @default(NOT_STARTED)
-  activated        Boolean              @default(false) // derived — ONLY written by activation.service.ts (ADR-0002, ADR-0003)
-  registrationStep String? // last completed draft step, null once fully registered (ADR-0006 autosave)
-  customerNumber   String?              @unique // "NX" + 8 digits, assigned at activation (Module 02)
-  upiId            String?              @unique // "<first><last><n>@nxbk" (ADR-0016)
-  rmId             String?
-  rm               RelationshipManager? @relation(fields: [rmId], references: [id])
-  comfortMode      Boolean              @default(false) // ADR-0013
-  comfortPrompted  Boolean              @default(false)
-  createdAt        DateTime             @default(now())
-  updatedAt        DateTime             @updatedAt
+  id                String               @id @default(uuid())
+  authIdentityId    String               @unique // Keycloak user id (sub claim) — ADR-0001
+  email             String               @unique
+  mobile            String               @unique
+  firstName         String
+  lastName          String
+  passwordHash      String? // Phase 1 stand-in while KeycloakService is stubbed; see auth/keycloak.service.ts
+  emailVerified     Boolean              @default(false)
+  mobileVerified    Boolean              @default(false)
+  kycStatus         KycStatus            @default(NOT_STARTED)
+  activated         Boolean              @default(false) // derived — ONLY written by activation.service.ts (ADR-0002, ADR-0003)
+  registrationStep  String? // last completed draft step, null once fully registered (ADR-0006 autosave)
+  customerNumber    String?              @unique // "NX" + 8 digits, assigned at activation (Module 02)
+  upiId             String?              @unique // "<first><last><n>@nxbk" (ADR-0016)
+  rmId              String?
+  rm                RelationshipManager? @relation(fields: [rmId], references: [id])
+  comfortMode       Boolean              @default(false) // ADR-0013
+  comfortPrompted   Boolean              @default(false)
+  // Module 06 (ADR-0029): admin-managed lifecycle status. statusReason is display only; the audit log is the history.
+  status            CustomerStatus       @default(ACTIVE)
+  statusReason      String?
+  statusChangedAt   DateTime?
+  statusChangedById String? // AdminUser.id
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
 
   kycSubmissions     KycSubmission[]
   auditEntries       AuditLogEntry[]
@@ -40,6 +52,8 @@ model Customer {
   scheduledTransfers ScheduledTransfer[]
   notifications      Notification[]
 
+  @@index([status])
+  @@index([createdAt])
   @@map("customers")
 }
 
@@ -84,7 +98,12 @@ model AuditLogEntry {
   createdAt  DateTime  @default(now())
 
   // Append-only (ADR-0005): no update/delete repository methods exist for
-  // this model anywhere in the codebase. Do not add any.
+  // this model anywhere in the codebase. Do not add any. A DB trigger also
+  // rejects UPDATE/DELETE (ADR-0031 §2; see the module06_admin migration).
+  @@index([customerId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+  @@index([createdAt])
   @@map("audit_log_entries")
 }
 
@@ -148,6 +167,7 @@ model Account {
   postings LedgerPosting[]
 
   @@index([customerId])
+  @@index([type, status])
   @@map("accounts")
 }
 
@@ -182,6 +202,8 @@ model JournalEntry {
   createdAt   DateTime        @default(now())
   postings    LedgerPosting[]
 
+  @@index([type, createdAt])
+  @@index([valueDate])
   @@map("journal_entries")
 }
 
@@ -308,6 +330,8 @@ model Payment {
 
   @@unique([customerId, idempotencyKey])
   @@index([customerId, createdAt])
+  @@index([status, createdAt])
+  @@index([createdAt])
   @@map("payments")
 }
 
@@ -400,12 +424,16 @@ model AdminRole {
 }
 
 model AdminUser {
-  id        String          @id // "adm-karan-malhotra"
-  name      String // "Karan Malhotra"
-  loginKey  String          @unique // lower(trim(collapse-spaces(name)))
-  roleCode  String
-  status    AdminUserStatus @default(ACTIVE)
-  createdAt DateTime        @default(now())
+  id              String          @id // "adm-karan-malhotra"
+  name            String // "Karan Malhotra"
+  loginKey        String          @unique // lower(trim(collapse-spaces(name)))
+  roleCode        String
+  status          AdminUserStatus @default(ACTIVE)
+  createdAt       DateTime        @default(now())
+  statusReason    String?
+  statusChangedAt DateTime?
+  createdById     String? // AdminUser.id; null for seeded users
+  updatedAt       DateTime        @default(now()) @updatedAt
 
   @@map("admin_users")
 }
@@ -479,6 +507,7 @@ model Card {
   applicationId           String?      @unique // CREDIT only
 
   @@index([customerId])
+  @@index([status])
   @@map("cards")
 }
 
@@ -662,6 +691,7 @@ model Loan {
   closeReason               LoanCloseReason?
 
   @@index([customerId])
+  @@index([status])
   @@map("loans")
 }
 

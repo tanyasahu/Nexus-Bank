@@ -6,6 +6,7 @@
 import { Controller, Get, UseGuards } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { adminCall, useIntApp } from '../../../test-support/int-harness';
+import { ADMIN_ROLES } from './rbac.constants';
 import { AdminRoleGuard } from '../common/guards/admin-role.guard';
 
 jest.setTimeout(60_000);
@@ -70,16 +71,15 @@ async function pendingKyc() {
 }
 
 describe('Seeded roles and admin users (ADR-0026 §3–4)', () => {
-  it('seeds the five roles with exactly their Phase 1 permissions', async () => {
+  it('seeds the five roles with exactly the code constant permissions (Module 06 matrix, TD §4.1)', async () => {
     const roles = await ctx.prisma.adminRole.findMany({ orderBy: { code: 'asc' } });
     const byCode = Object.fromEntries(roles.map((r) => [r.code, { name: r.name, permissions: [...r.permissions].sort() }]));
-    expect(byCode).toMatchObject({
-      OPERATIONS_MANAGER: { name: 'Operations Manager', permissions: ['sandbox.control'] },
-      COMPLIANCE_OFFICER: { name: 'Compliance Officer', permissions: ['kyc.review', 'sandbox.control'] },
-      CREDIT_MANAGER: { name: 'Credit Manager', permissions: ['cards.approve', 'loans.approve', 'sandbox.control'] },
-      PRODUCT_MANAGER: { name: 'Product Manager', permissions: ['products.publish', 'sandbox.control'] },
-      IAM_ADMINISTRATOR: { name: 'IAM Administrator', permissions: ['sandbox.control', 'users.manage'] },
-    });
+    // Other suites leave their own test roles behind (IT_*); compare only the five seeded ones.
+    const seeded = Object.fromEntries(ADMIN_ROLES.map((r) => [r.code, byCode[r.code]]));
+    expect(seeded).toEqual(Object.fromEntries(ADMIN_ROLES.map((r) => [r.code, { name: r.name, permissions: [...r.permissions].sort() }])));
+    expect(byCode.OPERATIONS_MANAGER.permissions).toEqual(expect.arrayContaining(['customers.close', 'transactions.view']));
+    expect(byCode.COMPLIANCE_OFFICER.permissions).toEqual(expect.arrayContaining(['kyc.review', 'audit.export']));
+    expect(byCode.OPERATIONS_MANAGER.permissions).not.toContain('audit.export');
   });
 
   it('seeds one ACTIVE admin per role', async () => {
@@ -104,7 +104,7 @@ describe('GET /admin/me', () => {
       role: { code: 'CREDIT_MANAGER', name: 'Credit Manager' },
       permissions: expect.arrayContaining(['loans.approve', 'cards.approve', 'sandbox.control']),
     });
-    expect(r.body.permissions).toHaveLength(3);
+    expect(r.body.permissions).toHaveLength(ADMIN_ROLES.find((x) => x.code === 'CREDIT_MANAGER')!.permissions.length);
   });
 
   it('matches the name case- and space-insensitively, and also accepts the id', async () => {
