@@ -3,13 +3,8 @@ import { Response } from 'express';
 import { RegistrationService } from './registration.service';
 import { SaveDraftDto } from './dto/save-draft.dto';
 import { SubmitRegistrationDto } from './dto/submit-registration.dto';
-import { SESSION_COOKIE_NAME } from '../common/middleware/session.middleware';
-
-const SESSION_COOKIE_OPTIONS = {
-  httpOnly: true,
-  sameSite: 'lax' as const,
-  secure: false,
-};
+import { isKeycloakMode } from '../auth/identity-config';
+import { setCustomerSession, setSandboxCustomerSession } from '../auth/session-cookies';
 
 @Controller('registration')
 export class RegistrationController {
@@ -27,7 +22,13 @@ export class RegistrationController {
     // works before activation) — the customer lands on /onboarding/status
     // right after, which needs an authenticated session to call
     // GET /kyc/status.
-    res.cookie(SESSION_COOKIE_NAME, customer.id, SESSION_COOKIE_OPTIONS);
+    if (isKeycloakMode()) {
+      // Keycloak mode: real tokens in httpOnly cookies (TD §4.1 step 3, ADR-0040).
+      const tokens = await this.registrationService.openKeycloakSession(dto.email, dto.password);
+      if (tokens) setCustomerSession(res, tokens);
+    } else {
+      setSandboxCustomerSession(res, customer.id);
+    }
     return { customerId: customer.id };
   }
 }

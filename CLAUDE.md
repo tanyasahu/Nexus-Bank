@@ -25,10 +25,14 @@ and KYC. No real money movement, no real verification integrations. See
   decided.
 - **Audit log every admin action and every customer status transition.**
   Append-only. No update/delete endpoints on `AuditLogEntry`, ever.
-- **"Simulated" is absolute.** Nothing in this codebase calls a real
-  payment, KYC/identity-verification, credit-bureau, or insurance API.
-  If a task seems to need one, stop and flag it — it's out of Phase 1
-  scope (SOW §7).
+- **"Simulated" is absolute for money and decisions.** Nothing in this
+  codebase calls a real payment, KYC document-verification, credit-bureau,
+  card-network, or insurance API. If a task seems to need one, stop and
+  flag it — it's out of Phase 1 scope (SOW §7). The only real integrations
+  allowed are the ones ADR-0038 names: self-hosted Keycloak (sign-in,
+  sessions, reset, email verification), Twilio Verify trial (onboarding
+  mobile OTP only) and free-tier SMTP — each behind a `sandbox` switch that
+  the automated tests force on. Payment/card/product OTPs stay simulated.
 - **The design canvas is the UI source of truth** (owner, 2026-11-18):
   https://claude.ai/artifact/C4S9uspahWCh3hDBkziKas. It has 28 artboards: design
   system v1/v2, customer screens, mobile, and admin. A local copy is in
@@ -74,6 +78,12 @@ When a module or the process changes, update these in the same branch: the
 module table in `docs/architecture/00-overview.md`,
 `docs/architecture/adr/README.md` (new ADRs), `CHANGELOG.md` (user-visible
 changes), and `docs/ai-assisted-development.md` (process changes).
+
+Sequence diagrams are part of the contract: any change to the payment flow
+(transfer wizard, `banking-api.ts` payment calls, the payment endpoints in
+`banking.controller.ts`, `PaymentsService`/`OtpService`/idempotency/ledger
+posting, statuses, notifications/audit, settlement) updates
+`docs/modules/banking/payment-flow.md` in the same commit.
 
 ## Branching (ADR-0017)
 

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { Transform } from 'class-transformer';
-import { IsString, Length } from 'class-validator';
+import { IsOptional, IsString, Length, MinLength } from 'class-validator';
 import { SandboxClock } from '../../banking/sandbox/sandbox-clock.service';
 import { AdminContext } from '../../customer-identity/admin-rbac/admin-identity';
 import { RequirePermission } from '../../customer-identity/admin-rbac/require-permission.decorator';
@@ -12,6 +12,8 @@ const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? val
 export class CreateAdminUserDto {
   @IsString() name!: string; // NAME_INVALID (422) is the service's, so length is not a 400 here
   @IsString() roleCode!: string;
+  // Module 07 TD §7: required in keycloak mode (the service answers 400), ignored in sandbox mode.
+  @IsOptional() @IsString() @MinLength(8) initialPassword?: string;
 }
 export class ReasonDto {
   @Transform(trim) @IsString() @Length(3, 500) reason!: string;

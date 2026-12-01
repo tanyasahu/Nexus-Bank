@@ -61,6 +61,12 @@ checked: tests are re-run, diffs are read, and fixes are confirmed live.
    recorded as an ADR.
 7. The frontend build, `tsc` and the backend Jest suite are green on the merge
    commit.
+8. Two identity modes (ADR-0038). Jest forces `IDENTITY_PROVIDER=sandbox`
+   and `SMS_OTP_PROVIDER=sandbox`. Full-stack Playwright needs the backend
+   started in sandbox mode. Real mode is covered by
+   `real-identity.int.spec.ts`, which runs against the Keycloak container with
+   a fake Twilio, plus a manual smoke test with the owner's Twilio-verified
+   phone. No automated test may call Twilio or send real email.
 
 ## 5. Human review points
 
@@ -78,6 +84,8 @@ checked: tests are re-run, diffs are read, and fixes are confirmed live.
 - Commit messages explain *why*. Bug-fix commits name the root cause and
   how the fix was verified.
 - [`CHANGELOG.md`](../CHANGELOG.md) records user-visible changes per module.
+- Sequence diagrams (e.g. [`modules/banking/payment-flow.md`](modules/banking/payment-flow.md))
+  are updated in the same commit as any change to the flow they draw.
 - `.claude/memory/session-log.md` (gitignored) is the agent's local
   continuity notes. Anything durable is promoted into ADRs, module docs or
   this file.

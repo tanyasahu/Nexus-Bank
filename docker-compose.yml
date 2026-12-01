@@ -19,5 +19,21 @@ services:
     ports:
       - "6379:6379"
 
+  # Module 07 (ADR-0039): self-hosted Keycloak for IDENTITY_PROVIDER=keycloak.
+  # Provision it with: cd backend && npm run keycloak:setup
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: nexus-bank-keycloak
+    restart: unless-stopped
+    command: start-dev
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+    ports:
+      - "8080:8080"
+    volumes:
+      - nexus_bank_keycloak_data:/opt/keycloak/data
+
 volumes:
   nexus_bank_postgres_data:
+  nexus_bank_keycloak_data:

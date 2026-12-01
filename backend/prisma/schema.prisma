@@ -434,6 +434,7 @@ model AdminUser {
   statusChangedAt DateTime?
   createdById     String? // AdminUser.id; null for seeded users
   updatedAt       DateTime        @default(now()) @updatedAt
+  authIdentityId  String?         @unique // Keycloak `sub` (ADR-0039 §6); null in sandbox mode until keycloak:setup runs
 
   @@map("admin_users")
 }

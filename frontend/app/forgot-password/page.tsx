@@ -8,11 +8,17 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { SignUpShell } from "@/components/shared/sign-up-shell";
 
+/**
+ * Sandbox: the backend returns a devToken (never shown here). Keycloak mode
+ * (Real identity TD §4.5, §9): no devToken; a real reset link is emailed, so
+ * we add "Check your inbox" and never route to /reset-password.
+ */
 export default function ForgotPasswordPage() {
   const [identifier, setIdentifier] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [emailedLink, setEmailedLink] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -20,7 +26,8 @@ export default function ForgotPasswordPage() {
     setError(null);
     try {
       const isEmail = identifier.includes("@");
-      await api.auth.forgotPassword(isEmail ? { email: identifier } : { mobile: identifier });
+      const res = await api.auth.forgotPassword(isEmail ? { email: identifier } : { mobile: identifier });
+      setEmailedLink(!res?.devToken);
       setSent(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong. Try again.");
@@ -41,6 +48,7 @@ export default function ForgotPasswordPage() {
           <p className="text-body text-ink-900">
             If an account matches {identifier}, we&apos;ve sent reset instructions.
           </p>
+          {emailedLink && <p className="text-body text-ink-900 mt-2">Check your inbox for a reset link.</p>}
           <Link href="/login" className="text-small text-royal-blue hover:underline mt-4 inline-block">
             Back to sign in
           </Link>

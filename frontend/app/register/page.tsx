@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, rememberSignupContact } from "@/lib/api";
 import { SignUpShell } from "@/components/shared/sign-up-shell";
 import { cn } from "@/lib/utils";
 import {
@@ -104,6 +104,7 @@ export default function RegisterPage() {
     setError(null);
     try {
       await api.registration.submit(form);
+      rememberSignupContact(form.email, form.mobile);
       router.push("/onboarding/status");
     } catch (err) {
       setError(

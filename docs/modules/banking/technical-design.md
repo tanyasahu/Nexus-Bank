@@ -216,6 +216,8 @@ DELETE /banking/beneficiaries/:id             → 204
 ```
 
 ### Payments (transfer, UPI, bill) — two-step with OTP
+
+End-to-end sequence (frontend → backend → ledger): [payment-flow.md](payment-flow.md).
 ```
 GET  /banking/limits → { dailyLimitPaise, usedTodayPaise, impsMaxPaise, impsFeePaise, rtgsMinPaise,
                          newBeneficiaryCapPaise, upiMaxPaise }

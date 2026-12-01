@@ -75,7 +75,9 @@ export const adminApi = {
 
   roles: () => get<{ roles: T.RoleView[]; permissions: T.PermissionView[] }>("/admin/roles"),
   users: (p?: Params) => get<T.UserListResponse>("/admin/users", p),
-  createUser: (name: string, roleCode: string) => post<T.AdminUserView>("/admin/users", { name, roleCode }),
+  /** initialPassword is required by the backend in keycloak mode only (Real identity TD §7). */
+  createUser: (name: string, roleCode: string, initialPassword?: string) =>
+    post<T.AdminUserView>("/admin/users", initialPassword === undefined ? { name, roleCode } : { name, roleCode, initialPassword }),
   changeUserRole: (id: string, roleCode: string, reason: string) =>
     post<T.AdminUserView>(`/admin/users/${encodeURIComponent(id)}/role`, { roleCode, reason }),
   suspendUser: (id: string, reason: string) => post<T.AdminUserView>(`/admin/users/${encodeURIComponent(id)}/suspend`, { reason }),

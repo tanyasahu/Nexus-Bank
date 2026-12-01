@@ -6,14 +6,8 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { SESSION_COOKIE_NAME } from '../common/middleware/session.middleware';
 import { CurrentCustomer } from '../common/decorators/current-customer.decorator';
-
-const SESSION_COOKIE_OPTIONS = {
-  httpOnly: true,
-  sameSite: 'lax' as const,
-  // Phase 1 sandbox runs over plain HTTP locally — secure cookies would
-  // silently never be sent. Flip this on once served over HTTPS.
-  secure: false,
-};
+import { isKeycloakMode } from './identity-config';
+import { clearCustomerSession, REFRESH_COOKIE, setCustomerSession, setSandboxCustomerSession } from './session-cookies';
 
 @Controller('auth')
 export class AuthController {
@@ -21,15 +15,22 @@ export class AuthController {
 
   @Post('login')
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
-    const result = await this.authService.login(dto.customerIdOrMobile, dto.password);
-    res.cookie(SESSION_COOKIE_NAME, result.customerId, SESSION_COOKIE_OPTIONS);
-    return result;
+    const { session, ...body } = await this.authService.login(dto.customerIdOrMobile, dto.password);
+    // Keycloak mode: tokens go only into httpOnly cookies (ADR-0040). Sandbox: cookie = customer id.
+    if (session) setCustomerSession(res, session);
+    else setSandboxCustomerSession(res, body.customerId);
+    return body;
   }
 
   @Post('logout')
-  async logout(@CurrentCustomer() customerId: string, @Res({ passthrough: true }) res: Response) {
-    res.clearCookie(SESSION_COOKIE_NAME);
-    return this.authService.logout(customerId);
+  async logout(@CurrentCustomer() customerId: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    if (!isKeycloakMode()) {
+      res.clearCookie(SESSION_COOKIE_NAME);
+      return this.authService.logout(customerId);
+    }
+    const refresh: string | undefined = req.cookies?.[REFRESH_COOKIE];
+    clearCustomerSession(res);
+    return this.authService.logout(customerId, refresh);
   }
 
   @Post('forgot-password')

@@ -1,4 +1,4 @@
-import { adminIdFor, leavesNoIamAdmin, normaliseAdminName } from './admin-users.rules';
+import { adminIdFor, keycloakUsernameFor, leavesNoIamAdmin, normaliseAdminName } from './admin-users.rules';
 
 describe('normaliseAdminName', () => {
   it('trims and collapses inner whitespace', () => {
@@ -45,5 +45,17 @@ describe('leavesNoIamAdmin (ADR-0030 §3)', () => {
   });
   it('promoting someone to IAM administrator is never a loss', () => {
     expect(leavesNoIamAdmin(users, 'c', { roleCode: 'IAM_ADMINISTRATOR' })).toBe(false);
+  });
+});
+
+describe('keycloakUsernameFor (Module 07 TD §7 slug)', () => {
+  it('lower-cases and turns runs of non-alphanumerics into one dot', () => {
+    expect(keycloakUsernameFor('Priya Menon')).toBe('priya.menon');
+    expect(keycloakUsernameFor("Conor  O'Brien")).toBe('conor.o.brien');
+    expect(keycloakUsernameFor('Mary-Jane K. Rao')).toBe('mary.jane.k.rao');
+  });
+  it('drops accents instead of turning letters into dots, and trims dots', () => {
+    expect(keycloakUsernameFor('Zoë Müller')).toBe('zoe.muller');
+    expect(keycloakUsernameFor(' .Anita Rao. ')).toBe('anita.rao');
   });
 });

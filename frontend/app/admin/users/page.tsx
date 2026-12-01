@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { adminApi } from "@/lib/admin-api";
-import { ApiError } from "@/lib/api";
+import { ApiError, getAuthConfig } from "@/lib/api";
 import type { AdminUserView, RoleView } from "@/lib/admin-types";
 import {
   AdminTabs, Async, Btn, Card, DataTable, FilterBar, Initials, Modal, PageHeader, Pagination, ReasonField, RequirePerms, SearchBox, Sel, SelectField, StatusChip, TextInput,
@@ -116,12 +116,23 @@ function AddModal({ roles, onClose, onDone }: { roles: [string, string][]; onClo
   const [roleCode, setRoleCode] = useState(roles[0]?.[0] ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Keycloak mode needs a first password for the new admin's Keycloak user (Real identity TD §7).
+  const [keycloak, setKeycloak] = useState(false);
+  const [initialPassword, setInitialPassword] = useState("");
+  useEffect(() => {
+    let alive = true;
+    getAuthConfig().then((c) => alive && setKeycloak(c.identityProvider === "keycloak"));
+    return () => {
+      alive = false;
+    };
+  }, []);
   async function submit() {
     if (name.trim().length < 2) return setError(CODE_TEXT.NAME_INVALID);
+    if (keycloak && initialPassword.length < 8) return setError("Initial password must be at least 8 characters.");
     setBusy(true);
     setError(null);
     try {
-      await adminApi.createUser(name.trim(), roleCode);
+      await adminApi.createUser(name.trim(), roleCode, keycloak ? initialPassword : undefined);
       onDone();
     } catch (e) {
       setError(apiMessage(e));
@@ -134,6 +145,9 @@ function AddModal({ roles, onClose, onDone }: { roles: [string, string][]; onClo
       <div className="flex flex-col gap-3">
         <TextInput label="Name" value={name} onChange={(e) => { setName(e.target.value); setError(null); }} maxLength={60} autoComplete="off" />
         <SelectField label="Role" value={roleCode} onChange={setRoleCode} options={roles} />
+        {keycloak ? (
+          <TextInput label="Initial password" type="password" value={initialPassword} onChange={(e) => { setInitialPassword(e.target.value); setError(null); }} minLength={8} autoComplete="new-password" />
+        ) : null}
         {error ? <p role="alert" className="m-0 text-[13px] text-admin-fail-fg">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <Btn size="lg" onClick={onClose}>Cancel</Btn>
