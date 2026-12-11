@@ -126,7 +126,6 @@ export interface Limits {
 export type PaymentRequest =
   | { kind: "TRANSFER"; fromAccountId: string; beneficiaryId: string; mode: "INTERNAL" | "NEFT" | "IMPS" | "RTGS"; amountPaise: number; remarks?: string }
   | { kind: "TRANSFER"; fromAccountId: string; toOwnAccountId: string; amountPaise: number; remarks?: string }
-  | { kind: "UPI"; fromAccountId: string; upiId: string; amountPaise: number; remarks?: string }
   | { kind: "BILL"; fromAccountId: string; billerId: string; consumerNumber: string; amountPaise: number }
   /** Module 03 card bill (TD §5.2, §9.3): own credit card only; not counted in the daily limit. */
   | { kind: "CARD_BILL"; fromAccountId: string; cardId: string; amountPaise: number };
@@ -279,8 +278,6 @@ export const banking = {
   payments: (page = 1, pageSize = 20) => request<Page<Receipt>>(`/banking/payments${qs({ page, pageSize })}`),
   downloadReceipt: (id: string) => download(`/banking/payments/${id}/receipt.pdf`, "receipt.pdf"),
 
-  resolveUpi: (upiId: string) =>
-    request<{ upiId: string; payeeName: string; internal: boolean }>(`/banking/upi/resolve${qs({ upiId })}`),
   billers: () => request<Biller[]>("/banking/billers"),
   bill: (billerId: string, consumerNumber: string) =>
     request<Bill>(`/banking/billers/${billerId}/bill${qs({ consumerNumber })}`),

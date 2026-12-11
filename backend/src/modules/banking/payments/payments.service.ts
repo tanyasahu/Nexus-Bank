@@ -42,6 +42,28 @@ const categoryFor = (text: string, remarks?: string | null) => {
 const titleCase = (s: string) => s.replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 const SETTLEMENT_DELAY_MS = 60_000;
 
+/** Statuses a payment waits in before it is executed: Module 02 (OTP) and Module 08 UPI (PIN). */
+export type AwaitingStatus = 'AWAITING_OTP' | 'AWAITING_PIN';
+
+/**
+ * Options for the shared executor (upi technical-design §3 "Shared executor").
+ * Module 02 callers pass nothing and get exactly the Module 02 behaviour.
+ */
+export interface ExecuteOptions {
+  /** The status the payment must still be in, checked under the row lock. */
+  from: AwaitingStatus;
+  /** Replaces the Module 02 resolve + rule re-check (UPI rules live in the upi module). A BankingRuleError fails the payment. */
+  recheck?: (p: Payment) => Promise<void>;
+  /** Status after posting. Default (Module 02): SUCCESS, or PROCESSING for an external payee. */
+  outcome?: { status: 'SUCCESS' | 'PROCESSING'; simOutcome: string | null };
+  /**
+   * Extra writes inside the money transaction, after the status change (UPI:
+   * the primary audit row per ADR-0037, collect approval). Throwing a
+   * BankingRuleError rolls the money back and fails the payment.
+   */
+  inTx?: (tx: Prisma.TransactionClient, done: Payment) => Promise<void>;
+}
+
 interface Resolved {
   mode: PaymentMode;
   payeeName: string;
@@ -223,8 +245,14 @@ export class PaymentsService {
     }));
   }
 
+  /** ADR-0043 §3: UPI moved to the upi module (PIN flow); the OTP-based UPI path is retired. */
+  private refuseUpi(input: CreatePaymentInput) {
+    if (input.kind === 'UPI') throw new BankingRuleError('UPI_MOVED', 'UPI payments now use the UPI PIN flow (/upi/payments).');
+  }
+
   async quote(customerId: string, input: CreatePaymentInput) {
     await this.customerStatus.assertCanDebit(customerId); // TD §6.4: plain refusal before anything else
+    this.refuseUpi(input);
     const r = await this.resolve(customerId, input);
     const amount = BigInt(input.amountPaise);
     const { feePaise, totalPaise } = await this.rules(customerId, { ...input, amountPaise: amount }, r);
@@ -237,6 +265,7 @@ export class PaymentsService {
 
   async create(customerId: string, idempotencyKey: string, input: CreatePaymentInput) {
     await this.customerStatus.assertCanDebit(customerId);
+    this.refuseUpi(input);
     const existing = await this.prisma.payment.findUnique({ where: { customerId_idempotencyKey: { customerId, idempotencyKey } } });
     if (existing) return this.createResponse(existing);
 
@@ -312,12 +341,27 @@ export class PaymentsService {
   }
 
   /**
-   * Moves the money. Used for confirmed payments and scheduled runs. Locks the
-   * payment row so a double confirm can't execute twice; re-checks every rule
-   * because the balance may have changed since the quote.
+   * Moves the money. Used for confirmed payments, scheduled runs and (Module 08)
+   * PIN-authorised UPI payments. Locks the payment row so a double confirm can't
+   * execute twice; re-checks every rule because the balance may have changed
+   * since the quote. With `from: 'AWAITING_PIN'` the caller owns notifications
+   * and the audit row (written in `inTx`), and afterExecuted is skipped.
    */
-  async execute(paymentId: string) {
+  async execute(paymentId: string, opts: ExecuteOptions = { from: 'AWAITING_OTP' }) {
+    const from = opts.from;
     const p = await this.prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    if (opts.recheck) {
+      try {
+        await opts.recheck(p);
+      } catch (e) {
+        if (e instanceof BankingRuleError) {
+          await this.fail(p, isFreezeError(e) ? ACCOUNT_RESTRICTED : e.code, (e.getResponse() as { message: string }).message, from);
+          return this.prisma.payment.findUniqueOrThrow({ where: { id: p.id } });
+        }
+        throw e;
+      }
+      return this.post(p, opts);
+    }
     const ruleInput: CreatePaymentInput =
       p.kind === 'TRANSFER'
         ? { kind: 'TRANSFER', fromAccountId: p.fromAccountId, beneficiaryId: p.beneficiaryId ?? undefined, toOwnAccountId: p.beneficiaryId ? undefined : p.toAccountId ?? undefined, mode: p.mode, amountPaise: Number(p.amountPaise), remarks: p.remarks ?? undefined }
@@ -333,17 +377,22 @@ export class PaymentsService {
       await this.rules(p.customerId, { kind: ruleInput.kind, fromAccountId: p.fromAccountId, amountPaise: p.amountPaise }, r);
     } catch (e) {
       if (e instanceof BankingRuleError) {
-        await this.fail(p, e.code, (e.getResponse() as { message: string }).message);
+        await this.fail(p, e.code, (e.getResponse() as { message: string }).message, from);
         return this.prisma.payment.findUniqueOrThrow({ where: { id: p.id } });
       }
       throw e;
     }
+    return this.post(p, opts);
+  }
 
+  /** The locked, single-transaction half of execute(): ledger entry + status (+ the caller's in-tx writes). */
+  private async post(p: Payment, opts: ExecuteOptions) {
+    const expected = opts.from;
     try {
       const done = await this.prisma.$transaction(
         async (tx) => {
           const [locked] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM payments WHERE id = ${p.id} FOR UPDATE`;
-          if (locked.status !== 'AWAITING_OTP') return tx.payment.findUniqueOrThrow({ where: { id: p.id } });
+          if (locked.status !== expected) return tx.payment.findUniqueOrThrow({ where: { id: p.id } });
 
           const from = await tx.account.findUniqueOrThrow({ where: { id: p.fromAccountId } });
           const external = p.toAccountId === null && p.kind !== 'BILL';
@@ -384,28 +433,32 @@ export class PaymentsService {
             },
             tx,
           );
-          return tx.payment.update({
+          const status = opts.outcome?.status ?? (external ? 'PROCESSING' : 'SUCCESS');
+          const updated = await tx.payment.update({
             where: { id: p.id },
             data: {
-              status: external ? 'PROCESSING' : 'SUCCESS',
+              status,
               journalEntryId: entry.id,
               utr: p.mode === 'INTERNAL' ? null : newUtr(),
-              completedAt: external ? null : this.clock.now(),
+              completedAt: status === 'PROCESSING' ? null : this.clock.now(),
+              ...(opts.outcome ? { simOutcome: opts.outcome.simOutcome } : {}),
             },
           });
+          if (opts.inTx) await opts.inTx(tx, updated);
+          return updated;
         },
         { timeout: 30_000 },
       );
-      await this.afterExecuted(done);
+      if (expected === 'AWAITING_OTP') await this.afterExecuted(done);
       return done;
     } catch (e) {
       if (e instanceof BankingRuleError) {
         // A freeze on either side (sender debit, or a total-frozen receiver) stops it with one customer-facing code (TD §6.4).
         if (isFreezeError(e)) {
-          await this.fail(p, ACCOUNT_RESTRICTED, 'Account restricted.');
+          await this.fail(p, ACCOUNT_RESTRICTED, 'Account restricted.', expected);
           return this.prisma.payment.findUniqueOrThrow({ where: { id: p.id } });
         }
-        await this.fail(p, e.code, (e.getResponse() as { message: string }).message);
+        await this.fail(p, e.code, (e.getResponse() as { message: string }).message, expected);
         return this.prisma.payment.findUniqueOrThrow({ where: { id: p.id } });
       }
       throw e;
@@ -440,7 +493,39 @@ export class PaymentsService {
     });
   }
 
-  private async fail(p: Payment, code: string, message: string) {
+  /**
+   * AWAITING_* → FAILED. Module 02 (AWAITING_OTP) is unchanged. For a UPI
+   * payment (AWAITING_PIN) the status change and its audit row are written
+   * together, and only if this call made the transition (ADR-0037); returns
+   * whether it did.
+   */
+  async fail(p: Payment, code: string, message: string, from: AwaitingStatus = 'AWAITING_OTP'): Promise<boolean> {
+    if (from === 'AWAITING_PIN') {
+      const moved = await this.prisma.$transaction(async (tx) => {
+        const r = await tx.payment.updateMany({
+          where: { id: p.id, status: 'AWAITING_PIN' },
+          data: { status: 'FAILED', failureCode: code, completedAt: this.clock.now() },
+        });
+        if (r.count) {
+          await this.audit.write(
+            {
+              customerId: p.customerId,
+              actorType: ActorType.CUSTOMER,
+              actorId: p.customerId,
+              action: 'PAYMENT_FAILED',
+              reason: code,
+              metadata: { paymentId: p.id, kind: p.kind, amountPaise: p.amountPaise.toString(), upiRef: p.upiRef },
+            },
+            tx,
+          );
+        }
+        return r.count > 0;
+      });
+      if (moved) {
+        await this.notifications.notify(p.customerId, 'PAYMENT_FAILED', `Payment to ${p.payeeName} didn’t go`, `${message} No money was taken.`);
+      }
+      return moved;
+    }
     await this.prisma.payment.updateMany({
       where: { id: p.id, status: 'AWAITING_OTP' },
       data: { status: 'FAILED', failureCode: code, completedAt: this.clock.now() },
@@ -454,6 +539,7 @@ export class PaymentsService {
       reason: code,
       metadata: { paymentId: p.id },
     });
+    return true;
   }
 
   /**
@@ -508,7 +594,8 @@ export class PaymentsService {
   /** Simulated rail settlement: external payments become SUCCESS after a short delay. */
   async settleProcessing() {
     const due = new Date(this.clock.now().getTime() - SETTLEMENT_DELAY_MS);
-    const ready = await this.prisma.payment.findMany({ where: { status: 'PROCESSING', createdAt: { lte: due } } });
+    // UPI payments with a simulated outcome are settled or reversed by the upi module (ADR-0044 §5).
+    const ready = await this.prisma.payment.findMany({ where: { status: 'PROCESSING', simOutcome: null, createdAt: { lte: due } } });
     for (const p of ready) {
       const updated = await this.prisma.payment.updateMany({
         where: { id: p.id, status: 'PROCESSING' },
@@ -558,7 +645,7 @@ export class PaymentsService {
   }
 
   async history(customerId: string, page = 1, pageSize = 20) {
-    const where = { customerId, status: { not: 'AWAITING_OTP' as const } };
+    const where = { customerId, status: { notIn: ['AWAITING_OTP' as const, 'AWAITING_PIN' as const] } };
     const [items, total] = await Promise.all([
       this.prisma.payment.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * pageSize, take: pageSize }),
       this.prisma.payment.count({ where }),

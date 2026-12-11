@@ -77,7 +77,7 @@ describe('Account routes with a non-bank account id', () => {
 describe('Payments: fromAccountId must be a bank account', () => {
   const bodies = (from: string) => [
     { kind: 'TRANSFER', fromAccountId: from, toOwnAccountId: owner.accountId, amountPaise: 10_000 },
-    { kind: 'UPI', fromAccountId: from, upiId: 'shop.test@okaxis', amountPaise: 10_000 },
+    // kind UPI left Module 02 in Module 08 (ADR-0043 §3): the UPI source check is in upi.int.spec.ts.
     { kind: 'BILL', fromAccountId: from, billerId: 'bescom', consumerNumber: '1234567', amountPaise: 10_000 },
   ];
 
@@ -87,7 +87,7 @@ describe('Payments: fromAccountId must be a bank account', () => {
         const q = await call(ctx, owner.id, 'POST', '/banking/payments/quote', body);
         expect({ kind: body.kind, status: q.status, code: q.body?.code }).toEqual({ kind: body.kind, status: 422, code: 'ACCOUNT_NOT_ELIGIBLE' });
       }
-      const created = await call(ctx, owner.id, 'POST', '/banking/payments', bodies(id)[1], { 'idempotency-key': key() });
+      const created = await call(ctx, owner.id, 'POST', '/banking/payments', bodies(id)[0], { 'idempotency-key': key() });
       expect(created.status).toBe(422);
       expect(created.body).toMatchObject({ code: 'ACCOUNT_NOT_ELIGIBLE' });
     }
@@ -159,15 +159,18 @@ describe('Payee lookup and add(INTERNAL) resolve bank accounts only', () => {
   });
 });
 
-describe('UPI resolution pays the payee’s primary BANK account only', () => {
-  it('a non-bank account flagged primary is never the UPI destination', async () => {
+describe('UPI handles point at BANK accounts only (Module 08: /upi replaced /banking/upi/resolve)', () => {
+  it('a handle can’t be pointed at a card/deposit ledger account; a non-bank account flagged primary changes nothing', async () => {
     const payee = await newCustomer(ctx, 'Upa');
     await ctx.prisma.account.update({ where: { id: payee.accountId }, data: { isPrimary: false } });
     const card = await productLedgerAccount(ctx, payee.id, 'CREDIT_CARD');
     await ctx.prisma.account.update({ where: { id: card.id }, data: { isPrimary: true } });
-    const r = await call(ctx, owner.id, 'GET', `/banking/upi/resolve?upiId=${encodeURIComponent(payee.upiId)}`);
-    expect(r.status).toBe(422);
-    expect(r.body).toMatchObject({ code: 'INVALID_UPI_ID' });
+    const relink = await call(ctx, payee.id, 'PATCH', `/upi/handles/${encodeURIComponent(payee.upiId)}`, { accountId: card.id });
+    expect(relink.status).toBe(422);
+    expect(relink.body).toMatchObject({ code: 'ACCOUNT_NOT_ELIGIBLE' });
+    const handle = await ctx.prisma.upiHandle.findUniqueOrThrow({ where: { handle: payee.upiId } });
+    expect(handle.accountId).toBe(payee.accountId);
+    expect((await call(ctx, owner.id, 'GET', '/banking/upi/resolve?upiId=x@nxbk')).status).toBe(404);
   });
 });
 

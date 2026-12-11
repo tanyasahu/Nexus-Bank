@@ -5,6 +5,14 @@ User-visible changes, grouped by module. Format based on
 completions are tagged `module-NN` (ADR-0017).
 
 ## [Unreleased]
+### Module 08: UPI transactions (in progress)
+
+- Added: simulated UPI: each customer gets two UPI IDs (`name@nxbk` and `mobile@nxbk`); pay to a UPI ID or mobile number with a 6-digit UPI PIN.
+- Added: QR scan and pay, "My QR" to receive, and collect requests (request, approve, decline; they expire after 24 hours).
+- Added: UPI limits (₹1,00,000 per payment and per day; ₹5,000 for 24 hours after a new PIN), PIN lockout after 3 wrong tries, and simulated pending and reversed payments.
+- Added: NEXUS UPI Android app (React Native) in `mobile/`.
+- Changed: UPI payments moved out of the web transfer wizard's OTP flow to the UPI PIN flow.
+
 ### Module 07: Real identity (in progress)
 
 - Added: real sign-in through Keycloak (registration, login, logout, sessions) behind `IDENTITY_PROVIDER=keycloak`; existing demo customers move to Keycloak on their first login.

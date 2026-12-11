@@ -24,7 +24,8 @@ import { SchedulesService } from './schedules/schedules.service';
  * Module 02 — Banking. Module 03 (cards-loans-deposits) imports this module and
  * plugs into the two registries; this module never imports Module 03 and uses
  * no forwardRef (cards-loans-deposits technical-design §9.2 items 9, 10, 12).
- * PaymentsService is deliberately not exported.
+ * PaymentsService is exported for Module 08 (upi) only, which reuses its
+ * shared executor (upi technical-design §3); Module 03 does not use it.
  */
 @Module({
   imports: [AuditModule],
@@ -52,6 +53,7 @@ import { SchedulesService } from './schedules/schedules.service';
   ],
   exports: [
     AccountsService,
+    PaymentsService,
     LedgerService,
     OtpService,
     NotificationsService,

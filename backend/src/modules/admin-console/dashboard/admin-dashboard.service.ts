@@ -136,7 +136,7 @@ export class AdminDashboardService {
           const i = days.indexOf(istDate(p.createdAt));
           if (i >= 0) vol.get(g)![i] += amt;
         }
-        if (p.status !== 'AWAITING_OTP') {
+        if (p.status !== 'AWAITING_OTP' && p.status !== 'AWAITING_PIN') {
           const a = agg.get(g)!;
           a.count += 1;
           a.value += amt;

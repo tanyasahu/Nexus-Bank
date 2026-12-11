@@ -79,8 +79,23 @@ const wrongOf = (otp: string) => (otp === '000000' ? '111111' : '000000');
 const sandboxNow = () => app.get(SandboxClock).now();
 const tomorrowIst = () => new Date(sandboxNow().getTime() + 5.5 * 3600_000 + 24 * 3600_000).toISOString().slice(0, 10);
 
-async function upiPayment(c: { id: string; accountId: string }, upiId: string, amountPaise = 10_000) {
-  const r = await call(c.id, 'POST', '/banking/payments', { kind: 'UPI', fromAccountId: c.accountId, upiId, amountPaise }, { 'idempotency-key': key() });
+/**
+ * A Module 02 OTP payment. (These tests used kind=UPI until Module 08 moved UPI
+ * to /upi with a PIN, ADR-0043 §3.) With `to`: an INTERNAL transfer to that
+ * customer; without: NEFT to a fresh external payee.
+ */
+async function otpPayment(c: { id: string; accountId: string }, to?: { accountNumber: string }, amountPaise = 10_000) {
+  const ben = to
+    ? await call(c.id, 'POST', '/banking/beneficiaries', { kind: 'INTERNAL', accountNumber: to.accountNumber })
+    : await call(c.id, 'POST', '/banking/beneficiaries', { kind: 'EXTERNAL', name: 'Shop Test', accountNumber: `9${Date.now()}`.slice(0, 12), ifsc: 'HDFC0001234' });
+  expect(ben.status).toBe(201);
+  const r = await call(
+    c.id,
+    'POST',
+    '/banking/payments',
+    { kind: 'TRANSFER', fromAccountId: c.accountId, beneficiaryId: ben.body.id, mode: to ? 'INTERNAL' : 'NEFT', amountPaise },
+    { 'idempotency-key': key() },
+  );
   expect(r.status).toBe(201);
   return r.body as { paymentId: string; devOtp: string; otpExpiresAt: string; status: string };
 }
@@ -102,7 +117,7 @@ async function scheduleFor(a: { id: string; accountId: string }, b: { accountNum
 describe('POST /banking/payments/:id/confirm + resend-otp — OTP limits across resends', () => {
   it('3 wrong codes in total (with a resend in between) fails the payment as authentication failed', async () => {
     const a = await newCustomer();
-    const p = await upiPayment(a, 'shop.test@okaxis');
+    const p = await otpPayment(a);
     for (const left of [2, 1]) {
       const r = await call(a.id, 'POST', `/banking/payments/${p.paymentId}/confirm`, { otp: wrongOf(p.devOtp) }, { 'idempotency-key': key() });
       expect(r.status).toBe(422);
@@ -117,7 +132,7 @@ describe('POST /banking/payments/:id/confirm + resend-otp — OTP limits across 
 
   it('allows 3 resends and returns 422 OTP_RESEND_LIMIT on the 4th', async () => {
     const a = await newCustomer();
-    const p = await upiPayment(a, 'shop.test@okaxis');
+    const p = await otpPayment(a);
     for (let i = 0; i < 3; i++) {
       const r = await call(a.id, 'POST', `/banking/payments/${p.paymentId}/resend-otp`);
       expect(r.status).toBe(200);
@@ -132,7 +147,7 @@ describe('POST /banking/payments/:id/confirm + resend-otp — OTP limits across 
 describe('POST /banking/payments/:id/confirm — Idempotency-Key', () => {
   it('requires the header', async () => {
     const a = await newCustomer();
-    const p = await upiPayment(a, 'shop.test@okaxis');
+    const p = await otpPayment(a);
     const r = await call(a.id, 'POST', `/banking/payments/${p.paymentId}/confirm`, { otp: p.devOtp });
     expect(r.status).toBe(400);
   });
@@ -140,7 +155,7 @@ describe('POST /banking/payments/:id/confirm — Idempotency-Key', () => {
   it('replaying the same key returns the same receipt and moves money once', async () => {
     const a = await newCustomer('Ana');
     const b = await newCustomer('Ben');
-    const p = await upiPayment(a, b.upiId, 12_345);
+    const p = await otpPayment(a, b, 12_345);
     const k = key();
     const first = await call(a.id, 'POST', `/banking/payments/${p.paymentId}/confirm`, { otp: p.devOtp }, { 'idempotency-key': k });
     expect(first.status).toBe(200);

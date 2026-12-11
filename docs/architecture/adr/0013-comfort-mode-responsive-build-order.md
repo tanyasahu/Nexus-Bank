@@ -1,6 +1,6 @@
 # ADR-0013: Comfort mode, responsive web, build order and check-ins
 
-- Status: Accepted
+- Status: Accepted, amended by ADR-0042 (native Android app for UPI)
 - Date: 2026-11-17
 - Module: project-wide
 

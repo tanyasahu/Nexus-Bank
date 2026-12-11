@@ -260,6 +260,7 @@ enum OtpPurpose {
   PAYMENT
   SCHEDULE
   PRODUCT_ACTION // Module 03 OTP-gated product actions (ADR-0025 §2)
+  UPI_PIN // Module 08: UPI PIN set/reset (ADR-0044 §2)
 }
 
 model OtpChallenge {
@@ -298,41 +299,136 @@ enum PaymentStatus {
   PROCESSING
   SUCCESS
   FAILED
+  // Module 08, UPI only (upi technical-design §2, §4)
+  AWAITING_PIN
+  CANCELLED
+  EXPIRED
+  REVERSED
 }
 
 model Payment {
-  id                  String        @id @default(uuid())
-  customerId          String
-  customer            Customer      @relation(fields: [customerId], references: [id])
-  fromAccountId       String
-  kind                PaymentKind
-  mode                PaymentMode
-  beneficiaryId       String?
-  toAccountId         String?
-  payeeName           String
-  upiId               String?
-  billerId            String?
-  consumerNumber      String?
-  amountPaise         BigInt
-  feePaise            BigInt        @default(0)
-  remarks             String?
-  category            String?
-  status              PaymentStatus
-  failureCode         String?
-  reference           String        @unique
-  utr                 String?
-  journalEntryId      String?
-  scheduledTransferId String?
-  cardId              String? // set when kind = CARD_BILL (Module 03)
-  idempotencyKey      String
-  createdAt           DateTime      @default(now())
-  completedAt         DateTime?
+  id                     String        @id @default(uuid())
+  customerId             String
+  customer               Customer      @relation(fields: [customerId], references: [id])
+  fromAccountId          String
+  kind                   PaymentKind
+  mode                   PaymentMode
+  beneficiaryId          String?
+  toAccountId            String?
+  payeeName              String
+  upiId                  String?
+  billerId               String?
+  consumerNumber         String?
+  amountPaise            BigInt
+  feePaise               BigInt        @default(0)
+  remarks                String?
+  category               String?
+  status                 PaymentStatus
+  failureCode            String?
+  reference              String        @unique
+  utr                    String?
+  journalEntryId         String?
+  scheduledTransferId    String?
+  cardId                 String? // set when kind = CARD_BILL (Module 03)
+  // Module 08 UPI columns (upi technical-design §2); upiId keeps the payee handle.
+  payerHandle            String?
+  upiRef                 String?       @unique // 12 digits (ADR-0044 §7)
+  upiSource              UpiSource?
+  // Not unique (TD §2 says @unique): a failed/expired approval leaves the request PENDING for a retry (TD §4).
+  collectRequestId       String?
+  pinExpiresAt           DateTime?
+  simOutcome             String? // PENDING_SUCCESS | PENDING_REVERSE | null (ADR-0044 §5)
+  reversalJournalEntryId String?
+  idempotencyKey         String
+  createdAt              DateTime      @default(now())
+  completedAt            DateTime?
 
   @@unique([customerId, idempotencyKey])
   @@index([customerId, createdAt])
   @@index([status, createdAt])
   @@index([createdAt])
+  @@index([collectRequestId])
+  @@index([status, pinExpiresAt])
   @@map("payments")
+}
+
+// ---------------------------------------------------------------- Module 08 UPI
+// upi technical-design §2, ADR-0043, ADR-0044. Simulated rail only (SOW §7).
+
+enum UpiSource {
+  MANUAL
+  QR
+  COLLECT
+}
+
+enum CollectStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  CANCELLED
+  EXPIRED
+}
+
+model UpiHandle {
+  id         String   @id @default(uuid())
+  handle     String   @unique // lower-case, e.g. "aarav.kapoor@nxbk"
+  customerId String
+  accountId  String // account it pays from / credits to
+  kind       String // "NAME" | "MOBILE"
+  isPrimary  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([customerId])
+  @@map("upi_handles")
+}
+
+model UpiPin {
+  accountId      String    @id
+  customerId     String
+  pinHash        String // sha256(salt:pin), ADR-0044 §2; never logged or returned
+  salt           String
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+  setAt          DateTime // starts the ₹5,000 cooling window
+
+  @@map("upi_pins")
+}
+
+model UpiMerchant {
+  handle   String @id // "bigbasket@nxbk"
+  name     String
+  category String
+
+  @@map("upi_merchants")
+}
+
+model UpiCollectRequest {
+  id              String        @id @default(uuid())
+  requesterId     String // customer asking for money
+  requesterHandle String
+  payerId         String
+  payerHandle     String
+  amountPaise     BigInt
+  note            String?
+  status          CollectStatus @default(PENDING)
+  paymentId       String?       @unique
+  expiresAt       DateTime
+  createdAt       DateTime      @default(now())
+  decidedAt       DateTime?
+  idempotencyKey  String
+
+  @@unique([requesterId, idempotencyKey])
+  @@index([payerId, status])
+  @@index([requesterId, createdAt])
+  @@index([status, expiresAt])
+  @@map("upi_collect_requests")
+}
+
+model UpiFlaggedHandle {
+  handle String @id // seeded; drives the payer warning
+  reason String
+
+  @@map("upi_flagged_handles")
 }
 
 enum ScheduleFrequency {

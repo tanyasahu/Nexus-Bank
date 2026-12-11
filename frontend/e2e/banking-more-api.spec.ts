@@ -62,7 +62,22 @@ async function reviewAndSend(page: Page, amountLabel: string) {
   await page.getByRole("button", { name: `Send ${amountLabel}` }).click();
 }
 
-test("UPI to another customer's @nxbk ID moves exactly ₹750", async ({ browser }) => {
+/** Module 08: set a UPI PIN on the primary account via the API (in the product this is mobile-only). */
+async function setUpiPin(page: Page, pin = "246813") {
+  const list = await accounts(page);
+  const acct = list.find((a) => a.isPrimary) ?? list[0];
+  const cards = (await (await page.request.get(`${API_URL}/cards`)).json()) as { kind: string; panLast4: string; expiry: string; linkedAccount: { id: string } | null }[];
+  const card = cards.find((c) => c.kind === "DEBIT" && c.linkedAccount?.id === acct.id)!;
+  const [mm, yy] = card.expiry.split("/").map(Number);
+  const start = await page.request.post(`${API_URL}/upi/pin/start`, { data: { accountId: acct.id, cardLast4: card.panLast4, expiryMonth: mm, expiryYear: yy } });
+  expect(start.ok(), await start.text()).toBe(true);
+  const { challengeId, devOtp: otp } = await start.json();
+  const set = await page.request.post(`${API_URL}/upi/pin`, { data: { challengeId, otp, pin } });
+  expect(set.ok(), await set.text()).toBe(true);
+  return pin;
+}
+
+test("UPI (PIN flow) to another customer's @nxbk ID moves exactly ₹750", async ({ browser }) => {
   const ctxA = await browser.newContext();
   const ctxB = await browser.newContext();
   const a = await ctxA.newPage();
@@ -75,14 +90,17 @@ test("UPI to another customer's @nxbk ID moves exactly ₹750", async ({ browser
     const aBefore = await primaryBalancePaise(a);
     const bBefore = await primaryBalancePaise(b);
 
+    const pin = await setUpiPin(a);
+
     await a.goto("/payments/upi");
-    await a.getByLabel("UPI ID").fill(bUpi);
+    await a.getByLabel("UPI ID or mobile number").fill(bUpi);
     await a.getByRole("button", { name: "Check name" }).click();
     await expect(a.getByText("NEXUS customer", { exact: false })).toBeVisible();
     await a.getByLabel("Amount (₹)").fill("750");
     await a.getByRole("button", { name: "Review" }).click();
     await a.getByRole("button", { name: "Pay ₹750.00" }).click();
-    await enterOtp(a);
+    await a.getByLabel("Enter your 6-digit UPI PIN").fill(pin);
+    await a.getByRole("button", { name: "Confirm and pay" }).click();
 
     await expect(a.getByTestId("receipt-headline")).toHaveText("₹750.00 sent");
     expect(await primaryBalancePaise(a)).toBe(aBefore - 750_00);

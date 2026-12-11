@@ -1,9 +1,12 @@
 # Module 02: Banking — Payment flow (sequence diagram)
 
 How one transfer moves from the customer's click in the transfer wizard to a
-posted ledger entry, across the Next.js frontend and the NestJS backend. UPI,
-bill and card-bill payments use the same quote → create → confirm endpoints
-with a different `kind`. All money movement is simulated (SOW §7).
+posted ledger entry, across the Next.js frontend and the NestJS backend. Bill
+and card-bill payments use the same quote → create → confirm endpoints with a
+different `kind`. UPI moves to its own PIN-based flow in Module 08 (ADR-0043):
+see [`../upi/upi-flow.md`](../upi/upi-flow.md); the web UPI tab no longer calls
+`/banking/payments` (it would get `UPI_MOVED`) and `banking-api.ts` no longer has a
+UPI payment kind or `resolveUpi`. All money movement is simulated (SOW §7).
 
 **Keep this diagram in sync.** Any change to the flow below (an endpoint,
 request/response shape, a status, a rule check, the OTP or idempotency

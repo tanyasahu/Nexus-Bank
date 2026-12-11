@@ -44,7 +44,9 @@ and KYC. No real money movement, no real verification integrations. See
   the answer — don't re-litigate (see ADR-0007 for the precedent).
 - Tech stack is fixed by the SOW: Next.js/React/TS/Tailwind/shadcn
   frontend, NestJS/REST backend, PostgreSQL/Prisma, Keycloak/OIDC auth,
-  Docker/Redis infra. Don't introduce alternatives without a new ADR.
+  Docker/Redis infra, plus a bare React Native CLI app in `mobile/`
+  (Android first) for the UPI journey (ADR-0042). Don't introduce
+  alternatives without a new ADR.
 
 ## Session memory discipline
 
@@ -83,7 +85,9 @@ Sequence diagrams are part of the contract: any change to the payment flow
 (transfer wizard, `banking-api.ts` payment calls, the payment endpoints in
 `banking.controller.ts`, `PaymentsService`/`OtpService`/idempotency/ledger
 posting, statuses, notifications/audit, settlement) updates
-`docs/modules/banking/payment-flow.md` in the same commit.
+`docs/modules/banking/payment-flow.md` in the same commit. The same holds
+for the UPI flow (`backend/src/modules/upi/`, `mobile/`, the web UPI tab)
+and `docs/modules/upi/upi-flow.md`.
 
 ## Branching (ADR-0017)
 

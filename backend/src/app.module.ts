@@ -20,6 +20,7 @@ import { LoansModule } from './modules/cards-loans-deposits/loans/loans.module';
 import { CardsModule } from './modules/cards-loans-deposits/cards/cards.module';
 import { DepositsModule } from './modules/cards-loans-deposits/deposits/deposits.module';
 import { ProductsModule } from './modules/cards-loans-deposits/products/products.module';
+import { UpiModule } from './modules/upi/upi.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { ProductsModule } from './modules/cards-loans-deposits/products/products
     CardsModule,
     DepositsModule,
     ProductsModule,
+    UpiModule, // Module 08: simulated UPI (ADR-0043)
   ],
 })
 export class AppModule implements NestModule {

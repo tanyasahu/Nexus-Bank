@@ -36,7 +36,8 @@ export class ActivatedGuard implements CanActivate {
     }
 
     if (!customer || !customer.activated) {
-      throw new ForbiddenException('Account is not activated; banking features are unavailable.');
+      // Same message as before; `code` added for clients that branch on it (mobile app, TD-08 §5).
+      throw new ForbiddenException({ statusCode: 403, error: 'Forbidden', code: 'NOT_ACTIVATED', message: 'Account is not activated; banking features are unavailable.' });
     }
 
     return true;

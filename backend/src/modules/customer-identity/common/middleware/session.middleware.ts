@@ -90,22 +90,31 @@ export class SessionMiddleware implements NestMiddleware {
   ): Promise<VerifiedToken | null> {
     const access: string | undefined = req.cookies?.[accessName];
     const refresh: string | undefined = req.cookies?.[refreshName];
+    // Diagnostics only (no token or cookie values are ever logged): why a request
+    // with a session ends up anonymous.
+    const where = `${req.method} ${req.originalUrl}`;
     if (!access) {
-      if (refresh) clear(res);
+      if (refresh) {
+        this.logger.warn(`${accessName} missing but ${refreshName} present; clearing both cookies (${where})`);
+        clear(res);
+      }
       return null;
     }
     try {
       return await this.kc.verifyAccessToken(access);
     } catch (e) {
-      if ((e as { code?: string })?.code === 'ERR_JWT_EXPIRED' && refresh) {
+      const code = (e as { code?: string })?.code ?? (e as Error)?.name ?? 'unknown';
+      if (code === 'ERR_JWT_EXPIRED' && refresh) {
         try {
           const tokens = await this.kc.refreshGrant(refresh);
           const token = await this.kc.verifyAccessToken(tokens.access_token);
           set(res, tokens);
           return token;
-        } catch {
-          /* fall through to clear */
+        } catch (re) {
+          this.logger.warn(`${accessName} expired and refresh failed (${(re as { code?: string })?.code ?? (re as Error)?.name ?? 'unknown'}); clearing (${where})`);
         }
+      } else {
+        this.logger.warn(`${accessName} failed verification (${code}, refresh cookie ${refresh ? 'present' : 'absent'}); clearing (${where})`);
       }
       clear(res);
       return null;

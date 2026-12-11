@@ -85,7 +85,7 @@ export class CustomerStatusService {
       db.account.findMany({ where: { customerId, type: { in: [...OWN_MONEY_TYPES] } }, select: { balancePaise: true, holdPaise: true } }),
       db.loan.count({ where: { customerId, status: 'ACTIVE' } }),
       db.deposit.count({ where: { customerId, status: 'ACTIVE' } }),
-      db.payment.count({ where: { customerId, status: { in: ['PROCESSING', 'AWAITING_OTP'] } } }),
+      db.payment.count({ where: { customerId, status: { in: ['PROCESSING', 'AWAITING_OTP', 'AWAITING_PIN'] } } }),
       db.application.count({ where: { customerId, status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } } }),
     ]);
     return { accounts, activeLoans, activeDeposits, paymentsInFlight, openApplications };

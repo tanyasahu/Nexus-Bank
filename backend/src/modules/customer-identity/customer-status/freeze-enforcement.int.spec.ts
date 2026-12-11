@@ -34,7 +34,17 @@ const pay = (c: TestCustomer, body: Record<string, unknown>) => call(ctx, c.id, 
 const confirm = (c: TestCustomer, p: { paymentId: string; devOtp: string }) =>
   call(ctx, c.id, 'POST', `/banking/payments/${p.paymentId}/confirm`, { otp: p.devOtp }, { 'idempotency-key': key() });
 const bal = async (id: string) => (await ctx.prisma.account.findUniqueOrThrow({ where: { id } })).balancePaise;
-const upi = (from: TestCustomer, to: TestCustomer, amountPaise = 10_000) => ({ kind: 'UPI', fromAccountId: from.accountId, upiId: to.upiId, amountPaise });
+/**
+ * An INTERNAL transfer body from `from` to `to` (payee row created as a fixture).
+ * These tests used kind=UPI until Module 08 moved UPI to /upi (ADR-0043 §3);
+ * an internal transfer exercises the same Module 02 freeze paths.
+ */
+async function xfer(from: TestCustomer, to: TestCustomer, amountPaise = 10_000) {
+  const b = await ctx.prisma.beneficiary.create({
+    data: { customerId: from.id, name: 'Pal', accountNumber: to.accountNumber, ifsc: 'NXBK0000123', bankName: 'NEXUS', kind: 'INTERNAL', internalAccountId: to.accountId },
+  });
+  return { kind: 'TRANSFER', fromAccountId: from.accountId, beneficiaryId: b.id, mode: 'INTERNAL', amountPaise };
+}
 
 async function fund(accountId: string, paise: bigint) {
   const src = await ctx.app.get(BankingBootstrapService).systemAccountId(SYSTEM.FUNDING);
@@ -99,7 +109,6 @@ describe('DEBIT_FROZEN', () => {
     const before = await ctx.prisma.payment.count({ where: { customerId: c.id } });
     const bodies = [
       { kind: 'TRANSFER', fromAccountId: c.accountId, beneficiaryId: beneficiary.id, mode: 'INTERNAL', amountPaise: 10_000 },
-      upi(c, other),
       { kind: 'BILL', fromAccountId: c.accountId, billerId: 'bescom', consumerNumber: '12345', amountPaise: Number(billAmountPaise('bescom', '12345')) },
       { kind: 'CARD_BILL', fromAccountId: c.accountId, cardId: card.id, amountPaise: 50_000 },
     ];
@@ -112,9 +121,9 @@ describe('DEBIT_FROZEN', () => {
     expect(await ctx.prisma.payment.count({ where: { customerId: c.id } })).toBe(before);
   });
 
-  it('an incoming UPI payment from another customer still lands', async () => {
+  it('an incoming payment from another customer still lands', async () => {
     const before = await bal(c.accountId);
-    const p = (await pay(other, upi(other, c, 12_300))).body;
+    const p = (await pay(other, await xfer(other, c, 12_300))).body;
     const done = await confirm(other, p);
     expect(done.body.status).toBe('SUCCESS');
     expect(await bal(c.accountId)).toBe(before + 12_300n);
@@ -123,7 +132,7 @@ describe('DEBIT_FROZEN', () => {
   it('a payment created before the freeze fails at confirm with ACCOUNT_RESTRICTED and moves no money', async () => {
     const d = await newCustomer(ctx, 'Dfc');
     const target = await newCustomer(ctx, 'Dft');
-    const p = (await pay(d, upi(d, target))).body;
+    const p = (await pay(d, await xfer(d, target))).body;
     expect(p.status).toBe('AWAITING_OTP');
     await setStatus(d, 'DEBIT_FROZEN');
     const before = await bal(d.accountId);
@@ -286,20 +295,20 @@ describe('TOTAL_FROZEN', () => {
     const sender = await newCustomer(ctx, 'Tfs');
     await setStatus(frozen, 'TOTAL_FROZEN');
     const senderBefore = await bal(sender.accountId);
-    const p = (await pay(sender, upi(sender, frozen))).body;
+    const p = (await pay(sender, await xfer(sender, frozen))).body;
     const done = await confirm(sender, p);
     expect(done.body.status).toBe('FAILED');
     expect((await ctx.prisma.payment.findUniqueOrThrow({ where: { id: p.paymentId } })).failureCode).toBe('ACCOUNT_RESTRICTED');
     expect(await bal(sender.accountId)).toBe(senderBefore);
 
     // the frozen customer cannot send either
-    const out = await pay(frozen, upi(frozen, sender));
+    const out = await pay(frozen, await xfer(frozen, sender));
     expect({ status: out.status, code: out.body.code }).toEqual({ status: 422, code: 'ACCOUNT_FROZEN' });
 
     await setStatus(frozen, 'ACTIVE');
-    const p2 = (await pay(sender, upi(sender, frozen))).body;
+    const p2 = (await pay(sender, await xfer(sender, frozen))).body;
     expect((await confirm(sender, p2)).body.status).toBe('SUCCESS');
-    const p3 = (await pay(frozen, upi(frozen, sender))).body;
+    const p3 = (await pay(frozen, await xfer(frozen, sender))).body;
     expect((await confirm(frozen, p3)).body.status).toBe('SUCCESS');
     expect((await call(ctx, frozen.id, 'GET', '/banking/overview')).body.customer.restriction).toBeNull();
   });

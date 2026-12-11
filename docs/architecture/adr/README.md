@@ -54,3 +54,6 @@ Use `/new-adr`. Never delete an ADR: supersede it, and link both ways.
 | [0039](0039-keycloak-integration-shape.md) | Keycloak behind our own screens: Admin API + password grant, setup script, legacy login migration, Keycloak emails for verify/reset, admin sign-in | Real identity | Accepted, owner-chosen |
 | [0040](0040-oidc-sessions-in-cookies.md) | Keycloak tokens in httpOnly cookies, JWKS-verified per request with silent refresh; `x-customer-id` fallback removed | Real identity | Accepted, architect's default |
 | [0041](0041-twilio-verify-mobile-otp.md) | Twilio Verify for onboarding mobile OTP; daily send cap and stable error codes | Real identity | Accepted, architect's default |
+| [0042](0042-native-android-app-react-native-cli.md) | Bare React Native CLI app in `mobile/`, Android first, same cookie session; amends 0013 §2 "no native app" | UPI | Accepted, owner-chosen |
+| [0043](0043-simulated-upi-rail-and-scope.md) | Simulated UPI rail; scope (UPI ID/mobile, PIN, QR, collect, reversals); one UPI path replaces Module 02's OTP UPI | UPI | Accepted, owner-chosen |
+| [0044](0044-upi-rules-pin-limits-collect-simulation.md) | UPI handles, PIN policy, limits and cooling, expiries, magic-amount outcomes, merchants | UPI | Accepted, architect's default |

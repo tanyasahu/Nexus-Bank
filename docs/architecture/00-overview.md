@@ -58,6 +58,7 @@ Order and scope set by ADR-0013, then narrowed by ADR-0018 (2026-11-18):
 | 06 | Admin console + RBAC, only for Modules 01–03 | 📝 Specs written (`docs/modules/admin/`), building | |
 | 07 | Real identity: Keycloak sign-in/sessions/reset/email verification, Twilio Verify onboarding OTP, admin sign-in (ADR-0038–0041); `sandbox` switch for tests | 🔨 Building (`module/07-real-identity`) | `docs/modules/real-identity/` |
 | 07 | Merchandise cart | ⏸ Skipped (ADR-0018) | |
+| 08 | UPI transactions: simulated UPI rail (pay to UPI ID/mobile, UPI PIN, QR, collect requests, pending/reversal), backend `upi` module + bare React Native Android app in `mobile/` (ADR-0042–0044) | 📝 Specs written (`module/08-upi`) | `docs/modules/upi/` |
 
 How the work is done (roles, guardrails, verification gate) is in
 [`docs/ai-assisted-development.md`](../ai-assisted-development.md).

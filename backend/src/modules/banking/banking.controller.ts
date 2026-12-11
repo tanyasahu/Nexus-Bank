@@ -256,20 +256,15 @@ export class BankingController {
       };
     }
     if (dto.kind === 'UPI') {
-      if (!dto.upiId) throw new BadRequestException('upiId is required.');
-      return { kind: 'UPI', fromAccountId: dto.fromAccountId, upiId: dto.upiId, amountPaise: dto.amountPaise, remarks: dto.remarks };
+      // Refused by the service with UPI_MOVED (ADR-0043 §3); UPI lives under /upi now.
+      return { kind: 'UPI', fromAccountId: dto.fromAccountId, upiId: dto.upiId ?? '', amountPaise: dto.amountPaise, remarks: dto.remarks };
     }
     if (!dto.billerId || !dto.consumerNumber) throw new BadRequestException('billerId and consumerNumber are required.');
     return { kind: 'BILL', fromAccountId: dto.fromAccountId, billerId: dto.billerId, consumerNumber: dto.consumerNumber, amountPaise: dto.amountPaise };
   }
 
-  // ------------------------------------------------------------ UPI & bills
-
-  @Get('upi/resolve')
-  async resolveUpi(@CurrentCustomer() customerId: string, @Query('upiId') upiId: string) {
-    const r = await this.payments.resolveUpi(customerId, upiId ?? '');
-    return { upiId: r.upiId, payeeName: r.payeeName, internal: r.internal };
-  }
+  // ------------------------------------------------------------------ bills
+  // GET /banking/upi/resolve was removed in Module 08: use GET /upi/resolve (ADR-0043 §3).
 
   @Get('billers')
   billers() {

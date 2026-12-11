@@ -152,7 +152,12 @@ export class AccountsService {
     const assigned = await tx.customer.count({ where: { rmId: { not: null } } });
     const base = `${first}${last}`.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'customer';
     let upiId = `${base}@nxbk`;
-    for (let n = 2; await tx.customer.findUnique({ where: { upiId } }); n++) upiId = `${base}${n}@nxbk`;
+    // Module 08: a UPI handle or a simulated merchant's handle is taken too.
+    const taken = async (h: string) =>
+      !!(await tx.customer.findUnique({ where: { upiId: h } })) ||
+      !!(await tx.upiHandle.findUnique({ where: { handle: h } })) ||
+      !!(await tx.upiMerchant.findUnique({ where: { handle: h } }));
+    for (let n = 2; await taken(upiId); n++) upiId = `${base}${n}@nxbk`;
     let customerNumber = newCustomerNumber();
     while (await tx.customer.findUnique({ where: { customerNumber } })) customerNumber = newCustomerNumber();
     await tx.customer.update({

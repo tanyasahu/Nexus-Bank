@@ -12,7 +12,7 @@ attributed. Keep it current when the process changes.
 |---|---|---|
 | **Owner** | Human | Sets scope (SOW, ADR-0018), makes product decisions, reviews "architect's default" ADRs, does final sign-off and manual testing. |
 | **Lead agent** | Claude Code main session | Plans, writes ADRs, briefs subagents, reviews their output, integrates, runs tests, commits and merges, and reports to the owner. |
-| **Subagents** | `.claude/agents/*.md` | `backend-dev` and `frontend-dev` implement against written specs only. `qa-reviewer` is read-only spec-compliance review. General-purpose agents draft specs. |
+| **Subagents** | `.claude/agents/*.md` | `backend-dev`, `frontend-dev` and `mobile-dev` (React Native app in `mobile/`, ADR-0042) implement against written specs only. `qa-reviewer` is read-only spec-compliance review. General-purpose agents draft specs. |
 
 The lead agent never treats subagent output as verified. Claims are
 checked: tests are re-run, diffs are read, and fixes are confirmed live.
@@ -84,7 +84,8 @@ checked: tests are re-run, diffs are read, and fixes are confirmed live.
 - Commit messages explain *why*. Bug-fix commits name the root cause and
   how the fix was verified.
 - [`CHANGELOG.md`](../CHANGELOG.md) records user-visible changes per module.
-- Sequence diagrams (e.g. [`modules/banking/payment-flow.md`](modules/banking/payment-flow.md))
+- Sequence diagrams (e.g. [`modules/banking/payment-flow.md`](modules/banking/payment-flow.md),
+  [`modules/upi/upi-flow.md`](modules/upi/upi-flow.md))
   are updated in the same commit as any change to the flow they draw.
 - `.claude/memory/session-log.md` (gitignored) is the agent's local
   continuity notes. Anything durable is promoted into ADRs, module docs or
