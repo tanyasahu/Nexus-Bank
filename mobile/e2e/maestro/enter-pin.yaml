@@ -1,0 +1,10 @@
+# Taps the UPI PIN (env UPI_PIN, 6 digits) on the app's PIN pad.
+appId: com.nexusbank.upi
+---
+- evalScript: ${output.pin = UPI_PIN.split('')}
+- tapOn: ${output.pin[0]}
+- tapOn: ${output.pin[1]}
+- tapOn: ${output.pin[2]}
+- tapOn: ${output.pin[3]}
+- tapOn: ${output.pin[4]}
+- tapOn: ${output.pin[5]}

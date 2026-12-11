@@ -1,0 +1,62 @@
+# Set (or reset) the UPI PIN on the payer's primary account: debit card
+# last 4 + expiry → sandbox OTP (read from the screen) → new PIN twice.
+#
+#   maestro test e2e/maestro/set-pin.yaml \
+#     -e PAYER_ID=<customer id or mobile> -e PAYER_PASSWORD=<password> \
+#     -e CARD_LAST4=<last 4 of the account's active debit card> -e CARD_EXPIRY=<MM/YY> \
+#     -e UPI_PIN=<6 digits, not 123456 / 111111>
+appId: com.nexusbank.upi
+name: Set UPI PIN
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: login-id
+- inputText: ${PAYER_ID}
+- tapOn:
+    id: login-password
+- inputText: ${PAYER_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: login-submit
+- assertVisible: Pay via UPI
+- tapOn: Pay via UPI
+- assertVisible: Pay from
+# The Pay screen offers "Set UPI PIN" when the account has none; otherwise open it from the
+# PIN-locked result. For a fresh demo customer the button is there.
+- tapOn: Set UPI PIN
+- assertVisible: Send OTP
+- tapOn:
+    id: pin-last4
+- inputText: ${CARD_LAST4}
+- tapOn:
+    id: pin-expiry
+- inputText: ${CARD_EXPIRY}
+- hideKeyboard
+- tapOn:
+    id: pin-send-otp
+- extendedWaitUntil:
+    visible:
+      id: sandbox-code
+    timeout: 10000
+# "Sandbox code: 123456" → the 6 digits.
+- copyTextFrom:
+    id: sandbox-code
+- evalScript: ${output.otp = maestro.copiedText.replace(/\D/g, '')}
+- tapOn:
+    id: pin-otp
+- inputText: ${output.otp}
+- hideKeyboard
+- tapOn:
+    id: pin-otp-continue
+- tapOn:
+    id: pin-new
+- inputText: ${UPI_PIN}
+- tapOn:
+    id: pin-confirm
+- inputText: ${UPI_PIN}
+- hideKeyboard
+- tapOn:
+    id: pin-submit
+- assertVisible:
+    id: pin-done

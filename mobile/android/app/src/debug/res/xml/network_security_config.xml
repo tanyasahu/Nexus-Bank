@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug only: the sandbox backend runs over plain HTTP on the dev PC (ADR-0042 §4).
+  10.0.2.2 = the host machine from the Android emulator; localhost for Metro / adb reverse.
+  For a physical phone, add the PC's LAN IP here and in src/config.ts.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

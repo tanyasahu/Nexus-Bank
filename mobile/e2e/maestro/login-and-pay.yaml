@@ -1,0 +1,64 @@
+# Sign in as one demo customer and pay a second one ₹1.00 by UPI, then check
+# both balances through the API (TD §7: "Maestro: login → pay a second demo
+# customer → check both balances via API").
+#
+# Needs: the sandbox backend on the PC (port 3001), the debug app on an
+# emulator, and a UPI PIN already set on the payer's account (set-pin.yaml).
+#
+#   maestro test e2e/maestro/login-and-pay.yaml \
+#     -e PAYER_ID=<customer id or mobile> -e PAYER_PASSWORD=<password> \
+#     -e PAYEE_ID=<customer id or mobile> -e PAYEE_PASSWORD=<password> \
+#     -e PAYEE_UPI=<payee handle, e.g. meera.iyer@nxbk> -e UPI_PIN=<6 digits> \
+#     -e API_URL=http://localhost:3001
+appId: com.nexusbank.upi
+name: Login and pay a second demo customer
+---
+- runScript:
+    file: scripts/balances.js
+    env:
+      PREFIX: before
+- launchApp:
+    clearState: true
+- tapOn:
+    id: login-id
+- inputText: ${PAYER_ID}
+- tapOn:
+    id: login-password
+- inputText: ${PAYER_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: login-submit
+- assertVisible: Pay via UPI
+- tapOn: Pay via UPI
+- assertVisible: Pay with UPI
+- tapOn:
+    id: pay-payee
+- inputText: ${PAYEE_UPI}
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: payee-verified
+    timeout: 10000
+- tapOn:
+    id: pay-amount
+- inputText: "1.00"
+- hideKeyboard
+- tapOn:
+    id: pay-proceed
+- assertVisible: Enter 6-digit UPI PIN
+- runFlow:
+    file: enter-pin.yaml
+- tapOn: Pay
+- extendedWaitUntil:
+    visible: Payment successful
+    timeout: 15000
+- assertVisible: UPI reference
+- runScript:
+    file: scripts/balances.js
+    env:
+      PREFIX: after
+# One balanced ledger entry: payer −₹1.00 and payee +₹1.00 (100 paise).
+- assertTrue: ${output.before.payer - output.after.payer == 100}
+- assertTrue: ${output.after.payee - output.before.payee == 100}
+- tapOn: Done
+- assertVisible: Recent UPI
